@@ -1,0 +1,11 @@
+# 本機 Python 套件（GIMP 端的 gimp_side.py 用 GIMP 內建的 Python，不需要安裝）
+# 用 uv（不用另外安裝 Python）：uv run --no-project --with-requirements requirements.txt python <程式>.py
+# 用自己安裝的 Python：py -m pip install -r requirements.txt   （macOS／Linux：python3 -m pip install -r requirements.txt）
+# 測試過的版本：Python 3.12、numpy 2.5、opencv-python 5.0、Pillow 12.3、openpyxl 3.1、pypdf 7.2、PyMuPDF、fonttools 4.69
+numpy>=1.24
+opencv-python>=4.8
+Pillow>=10.1
+openpyxl>=3.1
+pypdf>=4.0
+PyMuPDF>=1.24
+fonttools>=4.40

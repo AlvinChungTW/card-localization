@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+
+# 不要上傳任何製作中或完成的檔案（掃描檔、成品、翻譯稿、用語表）
+*.pdf
+*.xcf
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.xlsx
+*.xls
+~$*
+
+# 個人設定
+.claude/settings.local.json
+.env
