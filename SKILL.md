@@ -14,7 +14,9 @@ description: 桌遊卡牌及規則書中文化（board-game card & rulebook Chin
 
 ## 開工前
 
-1. **連線**：`check_server`（GIMP MCP 外掛與 server 版本必須相同）→ `list_images`。用 file_path 確認 GIMP 開的是哪個檔；和使用者講的不同時，照實際檔案做並說明。
+1. **連線與開檔**：`check_server`（GIMP MCP 外掛與 server 版本必須相同）→ `list_images`。
+   - 使用者通常只開著 GIMP、**不會自己開 PDF**：檔案沒開時由 Claude 載入，不要請使用者開。有文字層的 PDF（規則書）用 `file-pdf-load`（寬＝book.json 的 `render_width`，300 dpi）；掃描的 PDF 先用 PyMuPDF 抽出內嵌影像比對尺寸，GIMP 載入會重新取樣時改用原始影像當頁面（`references/workflow-details.md`「1. 匯出各頁」）。
+   - 已經開著時用 file_path 確認是哪個檔；和使用者講的不同時，照使用者講的檔案做並說明。
 2. **判斷這個檔案屬於哪款桌遊（不靠推測）**：每款桌遊有一份批次清單 `<桌遊名稱>/用語表/<桌遊名稱>_批次清單.json`，記錄要中文化的檔案和進度（未開始／製作中／完成）。
    - `py <SKILL>/scripts/batch.py find <專案根目錄> <檔名>`：
      - **有登記**：不問，直接照該桌遊處理（沿用它的資料夾、用語表、已確認用語、開工設定），回覆時用一行說明，例：「視為 ○○ 的第 2 個檔案，沿用它的用語表」。

@@ -3,6 +3,7 @@
 ## 0. 開工檢查
 - `check_server`（版本必須一致：plugin == server）→ `list_images`。
 - **用 `list_images` 的 file_path 和資料夾內容確認實際檔案**；使用者講的檔名和 GIMP 開的不同時，照實際檔案做並在回覆說明。
+- **使用者通常只開著 GIMP，PDF 由 Claude 載入**（不要請使用者開）：規則書用 `file-pdf-load`（`width`＝`render_width`、`keep-ratio`、`white-background`）；掃描檔先比對內嵌影像尺寸（見「1. 匯出各頁」）。載入後 `Gimp.Display.new(im)` 讓使用者看得到；用完要關的圖用 `Gimp.Display.get_by_id(i).delete()` 關視窗再 `im.delete()`。
 - GIMP 裡匯入 PDF 的圖名是「[檔名] (已匯入)」→ 用 `find_image(path_endswith=...)` 或 image id 找圖，不要用名稱。
 - 先跑 `batch.py find <專案根目錄> <檔名>`：有登記就沿用該桌遊（資料夾、用語表、開工設定），沒登記就一定要問使用者屬於哪款桌遊（先跑 `batch.py match` 當推薦依據）。
 - 讀 `<桌遊名稱>/製作筆記/<桌遊名稱>_製作筆記.md`（有的話）：這款桌遊專屬的版型參數、用語慣例、掃描檔問題、專屬程式位置。

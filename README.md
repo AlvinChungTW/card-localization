@@ -162,9 +162,9 @@ git clone https://github.com/AlvinChungTW/card-localization.git ~/.claude/skills
 ## 開始使用
 
 1. 建一個專案資料夾（例：`D:\桌遊中文化\`），把掃描好的英文 PDF 放進去。
-2. 用 GIMP 開啟要處理的 PDF（匯入時選 300 dpi 左右），並確認 MCP Server 已啟動。
+2. 開啟 GIMP，確認 MCP Server 已啟動（Tools > MCP > Start MCP Server，或設定成開 GIMP 時自動啟動）。**不用自己在 GIMP 開啟 PDF**：Claude 會自己用 300 dpi 載入；你已經在 GIMP 開好也可以，Claude 會沿用。
 3. 在專案資料夾開啟 Claude Code，直接說要做什麼，例如：
-   - 「幫我把 角色卡.pdf 中文化，GIMP 已經開好了」
+   - 「幫我把 角色卡.pdf 中文化」
    - 「這是 角色卡 的譯文 txt，幫我排上去」
    - 「把 規則書.pdf 中文化，只給我自己看，翻譯全權交給你」
 4. Claude 會先問幾個開工問題（見下一節），之後每個大步驟都會**先做 1～2 張給你看**，你同意後才做其餘的卡。
