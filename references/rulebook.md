@@ -72,9 +72,11 @@
 | `side_frame_px` | 頁面左側邊框寬：判斷「段落左側有圖示」時忽略這個範圍。量偶數頁左側金屬邊框的最右端（邊框上的燈號會被當成圖示，段落就不串接、段距不平均） |
 | `related_topics_prefix` | 「相關主題」這類清單的開頭標記：每個主題不拆開，只在「、」處換行 |
 | `block_fix`、`no_extend` | 03c 用：`{段落id: {"align": "left", "heading": false}}` 個別段落改屬性；不做行尾延伸的段落 id |
+| `first_line_indent_split` | 02 分段規則（預設 false）：**首行縮排分段的書**設 true，連續兩行都在首行縮排位置（一行的對白、問與答、一行的段落）各自成段。中文段首要不要空兩字由書本專屬程式處理（見 pitfalls「中文段首縮排要一致」） |
 | `heading_icon_merge`、`split_numbered_lines` | 02 分段規則（預設 true）：標題同一行的圖示併進標題；同一左緣的連續編號步驟各自成段。**已經翻譯好的書要重跑 02 時**，先用新規則在副本上跑一次比對分段；有差異又不想重編 id 就設 false |
 
 新書最容易漏改的：`body_pt`、`keep`（製作人員、封面文字）、`side_frame_px`、`heading_font`／`icon_font`。
+開工先比 PDF 的 MediaBox 和 CropBox：CropBox 不從 0 開始（印刷出血）就設 `frags_engine: pymupdf`。原書首行縮排分段時設 `first_line_indent_split: true`。
 另外常見（異教徒、深淵之中）：圖板／卡片插圖是「圖片＋裁切遮罩」時的隱藏文字、03 行尾停太早（這兩項 03c 會處理）、單一標題或一行段落被判成置中／標題（`block_fix`）、`extra_clear` 要用段落 id、平滑大色塊和邊緣淡出的插圖要手動標 `obstacles`。見 `pitfalls.md`「有 PDF 文字層的檔案」。重做舊書時，舊書寫死在 zh 檔或程式裡的單段修正要一併搬過來。
 
 ## 去英文（04_remove.py）

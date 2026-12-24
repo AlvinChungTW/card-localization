@@ -5,7 +5,8 @@
 # 注意：懸掛縮排的條列（範例 B 項、小圓點子項）可能被判成置中，要在 blocks_v2.json 手動改回 left。
 import json, re
 import numpy as np, cv2
-from book import W, S, PW, PH, MIN_PT, is_icon_font, is_heading_font, HEADING_ICON_MERGE, SPLIT_NUMBERED
+from book import W, S, PW, PH, MIN_PT, BODY_PT, is_icon_font, is_heading_font, HEADING_ICON_MERGE, SPLIT_NUMBERED, FIRST_INDENT_SPLIT
+from collections import Counter
 F = json.load(open(W('frags.json'), encoding='utf-8'))
 def px(x, y): return x * S, (PH - y) * S
 def imread(p): return cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR)   # 中文路徑也讀得到
@@ -65,6 +66,11 @@ for pi, frs in enumerate(F):
         l['px'] = [int(x0) - 3, max(0, r0), last + 3, r1]
     # 行 → 段落：同字級、同字型族、行距 ≤1.45 倍字級、左緣接近（或置中對齊）
     blocks = []
+    body_x = Counter(round(l['x']) for l in ded if abs(l['s'] - BODY_PT) < 0.3)   # 內文續行的左緣
+    _bx = [x for x, n in body_x.items() if n >= 2]                      # 出現 2 次以上的行首中最左邊的（頁面下方整塊縮排的範例、註腳行數較多時，「最常見」會選錯）
+    body_left = min(_bx) if _bx else None
+    def at_indent(l):                                                     # 行首在「首行縮排」位置（內文左緣往右 1.2～4 字寬；整塊右移的範例框約 0.8 字寬，不算）
+        return body_left is not None and 1.2 * l['s'] < l['x'] - body_left < 4 * l['s']
     for l in ded:
         b = blocks[-1] if blocks else None
         if b:
@@ -79,6 +85,8 @@ for pi, frs in enumerate(F):
             if SPLIT_NUMBERED and re.match(r'(?:•|·|\d{1,2}\.)\s', l['txt']) and abs(l['x'] - b['lines'][0]['x']) < 4 and (   # 同一左緣的下一個編號步驟：各自成段
                     re.match(r'(?:•|·|\d{1,2}\.)\s', b['lines'][0]['txt']) or re.search(r'[.:!?)"”]$', pl['txt'])):            # （否則整串步驟併成一段，中文只能連續排）
                 new_item = True
+            if FIRST_INDENT_SPLIT and abs(pl['x'] - l['x']) < 1 and at_indent(pl) and at_indent(l) and re.search(r'[.:!?)"”—…]$', pl['txt']):
+                new_item = True                                           # 首行縮排分段的書：前一行是「一行的段落」（對白、問與答），這行是下一段的首行
             if same and 0 < step <= 1.45 * l['s'] and aligned and not new_item:
                 b['lines'].append(l); continue
         blocks.append(dict(lines=[l]))

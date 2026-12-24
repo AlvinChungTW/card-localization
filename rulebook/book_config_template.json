@@ -57,5 +57,7 @@
  "colour_note": "段內換色",
  "heading_icon_merge": true,
  "split_numbered_lines": true,
- "_heading_icon_merge": "02 分段規則：標題同一行緊接的圖示併進標題（中文標題變短時圖示跟著走）；同一左緣的連續編號步驟各自成段。已經翻譯好的書要重跑 02、又不想讓段落 id 改變時設 false"
+ "_heading_icon_merge": "02 分段規則：標題同一行緊接的圖示併進標題（中文標題變短時圖示跟著走）；同一左緣的連續編號步驟各自成段。已經翻譯好的書要重跑 02、又不想讓段落 id 改變時設 false",
+ "first_line_indent_split": false,
+ "_first_line_indent_split": "02 分段規則：首行縮排分段的書設 true，連續兩行都在首行縮排位置（一行的對白、問與答）各自成段（2026-12-24）"
 }

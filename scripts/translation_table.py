@@ -85,8 +85,10 @@ def export(tj, out_dir, name):
     wb = Workbook(); ws = wb.active; ws.title = '翻譯對照表'
     head = ['卡片', '英文卡名', '中文卡名', '位置', '英文原文', '中文譯文（可直接修改）', '備註', 'ref']
     ws.append(head)
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE                 # PDF 裡的控制字元（例：特殊字型的頁碼字形 \x18）Excel 不收，寫入前去掉（2026-12-24）
+    def _x(v): return ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v
     for r in rows:
-        ws.append([T.get('card_pos', {}).get(r['card'], r['card']), r.get('card_en', ''), r.get('card_zh', ''), r['part'], r['en'], r['zh_clean'], r['note_full'], r['ref']])
+        ws.append([_x(v) for v in (T.get('card_pos', {}).get(r['card'], r['card']), r.get('card_en', ''), r.get('card_zh', ''), r['part'], r['en'], r['zh_clean'], r['note_full'], r['ref'])])
     widths = [13, 22, 16, 16, 60, 50, 22, 12]
     thin = Side(style='thin', color='BBBBBB')
     for i, w in enumerate(widths, 1):

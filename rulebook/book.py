@@ -79,6 +79,7 @@ COLOUR_NOTE = CFG.get('colour_note', '段內換色')          # 對照表：有�
 # 02 分段規則（2026-12-22 加入；已經翻譯好的書重跑 02 前設 false，段落 id 才不會變）
 HEADING_ICON_MERGE = CFG.get('heading_icon_merge', True)  # 標題同一行緊接的圖示併進標題（中文標題變短時圖示跟著標題走）
 SPLIT_NUMBERED = CFG.get('split_numbered_lines', True)    # 同一左緣、連續的編號步驟（1. 2. 3.）每一步各自成段
+FIRST_INDENT_SPLIT = CFG.get('first_line_indent_split', False)   # 首行縮排分段的書：連續兩行都在首行縮排位置（一行的對白、問與答）各自成段（2026-12-24 Long Live the King）
 
 
 def is_icon_font(name):

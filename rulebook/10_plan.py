@@ -355,7 +355,8 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
     nl = len(b['lines']); maxw = max(x1 - x0, 60)
     nlm = nl + merged_lines(b, blocks)                                  # 含併入本段的後續行（引言的人名行）
     ralign = None
-    if nlm == 1 and not heading and b['id'] not in LAB:                  # 一行、貼齊欄右緣、左邊空出來的段落（引言＋人名）：可往左用到整欄寬，靠右對齊
+    if nlm == 1 and not heading and b['id'] not in LAB and not re.match(r'(?:\[c=#[0-9a-fA-F]{6}\])?(?:\[b\])?\s*(?:•|·|\d+\.|[a-z]\.)', zh):   # 一行、貼齊欄右緣、左邊空出來的段落（引言＋人名）：可往左用到整欄寬，靠右對齊
+        # 條列、編號項目不算（2026-12-24 Long Live the King 第 19 頁：「3. …」原文剛好排滿到欄右緣，被當成引言靠右）
         cl = [c['bbox'][0] for c in blocks if c is not b and not c['heading'] and abs(c['bbox'][2] - x1) <= 80 and c['bbox'][0] < x0 - 60
               and min(c['bbox'][3], y1 + 300) - max(c['bbox'][1], y0 - 300) > 0]
         if cl and abs(head_col_right(b, blocks) - x1) <= 30:
