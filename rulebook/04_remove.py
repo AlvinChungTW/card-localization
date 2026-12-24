@@ -18,6 +18,26 @@ def imwrite(p, im): cv2.imencode(os.path.splitext(p)[1], im)[1].tofile(p)
 pages = [int(a) for a in sys.argv[1:]] or [int(p) for p in B]
 os.makedirs(W('pages_rm2'), exist_ok=True); os.makedirs(W('chk'), exist_ok=True)
 RES_LOG = []
+def clear_icon_boxes(out, boxes, ink=None, avoid=()):
+    """整塊清除的圖示（extra_clear）：boxfill 會把和底色差太多的像素當框線保留 → 改用左右底色逐列內插確實清掉。
+    ink（原圖的筆畫遮罩）：左右取樣跳過筆畫與其他圖示框，只取乾淨背景（各往外找到 14 個像素、最遠 80px）。
+    舊版直接取緊鄰的 14px：圖示緊貼標題字母（「INCOME {收入}」）或破折號時，取到深色字母，拉出一條灰帶（2026-12-24 Space Base）"""
+    if not boxes: return out
+    H_, W_ = out.shape[:2]
+    bad = np.zeros((H_, W_), bool) if ink is None else cv2.dilate(ink.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    for (ex0, ey0, ex1, ey1) in list(boxes) + list(avoid): bad[max(0, ey0):ey1, max(0, ex0):ex1] = True   # avoid：標題的行框（字母的反鋸齒邊緣也不取）
+    o = out.astype(np.float32)
+    for (ex0, ey0, ex1, ey1) in boxes:
+        tt = np.linspace(0, 1, ex1 - ex0 + 2)[1:-1][:, None]
+        for rr in range(max(0, ey0), min(H_, ey1)):
+            def side(xs):
+                xs = [x for x in xs if 0 <= x < W_ and not bad[rr, x]][:14]
+                return np.median(o[rr, xs], axis=0) if len(xs) >= 3 else None
+            lv = side(range(ex0 - 1, ex0 - 81, -1)); rv = side(range(ex1, ex1 + 80))
+            if lv is None: lv = rv if rv is not None else np.median(o[rr, max(0, ex0 - 14):ex0], axis=0)
+            if rv is None: rv = lv
+            o[rr, ex0:ex1] = lv * (1 - tt) + rv * tt
+    return np.clip(o, 0, 255).round().astype(np.uint8)
 for p in pages:
     img = imread(W('pages_orig', f'page_{p}.png'))
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.int16)
@@ -44,6 +64,9 @@ for p in pages:
                 M[max(0, y0 - 6):y1 + 7, max(0, x0 - 6):x1 + 7] = 1; ICB.append((x0, y0, x1, y1))
         hd = b['heading'] or b['size'] >= max(12, BODY_PT + 1.5)   # 比內文大的字（標題類）用逐列內插；內文用 boxfill（保留紙紋、星空紋理）
         if hd:   # 標題：字的最小矩形，左右兩側框內底色逐列內插（不碰上下框線）
+            for (ex0, ey0, ex1, ey1) in EXTRA_CLEAR.get(b['id'], []): allm[ey0:ey1, ex0:ex1] = True
+            out = clear_icon_boxes(out, EXTRA_CLEAR.get(b['id'], []), ink, b['lines'])   # 標題旁的句中圖片圖示（「CREDITS {金幣}」）先清：舊版標題分支直接 continue，圖示留在原處；
+                                                                         # 而且要在標題內插之前清，否則右側取樣會取到圖示的顏色，拉出一條色帶（2026-12-24 Space Base）
             for (x0, y0, x1, y1) in b['lines']:
                 Y0, Y1 = (max(0, y0 - 10), min(g.shape[0], y1 + 6)) if b['heading'] else (y0, y1)   # 標題上下多看幾列：有些標題字型的字母比 PDF 行高還高（字頂會殘留一排短線）
                 band = (np.abs(g[Y0:Y1, x0:x1] - bg[Y0:Y1, x0:x1]) > 40)
@@ -83,12 +106,7 @@ for p in pages:
         bx0, by0, bx1, by1 = b['bbox']; P = 30
         zx0, zy0 = max(0, bx0 - P), max(0, by0 - P); zx1, zy1 = min(g.shape[1], bx1 + P), min(g.shape[0], by1 + P)
         out = boxfill(out, m, zx0, zy0, zx1, zy1, inset=0)
-        for (ex0, ey0, ex1, ey1) in EXTRA_CLEAR.get(b['id'], []):       # 整塊清除的圖示：boxfill 會把和底色差太多的像素當框線保留 → 改用左右底色逐列內插確實清掉
-            o = out.astype(np.float32); seg = 14; tt = np.linspace(0, 1, ex1 - ex0 + 2)[1:-1][:, None]
-            for rr in range(ey0, ey1):
-                lv = np.median(o[rr, max(0, ex0 - seg):ex0], axis=0); rv = np.median(o[rr, ex1:ex1 + seg], axis=0)
-                o[rr, ex0:ex1] = lv * (1 - tt) + rv * tt
-            out = np.clip(o, 0, 255).round().astype(np.uint8)
+        out = clear_icon_boxes(out, EXTRA_CLEAR.get(b['id'], []), ink)
         allm |= m
     # 殘字補清：PDF 逐字外框中，還沒被上面清除範圍蓋到的英文字（並排標籤的第 2、3 個標籤等）
     res = np.zeros(g.shape, np.uint8); nres = 0
