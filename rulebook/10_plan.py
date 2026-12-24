@@ -511,7 +511,65 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
         if dy < 0:
             for it in items: it['cy'] += dy
         items, sz, eng = clear_above(p, b, items, sz, eng, st, zh, icol, bot)
+    items, sz, eng = fit_band(p, b, items, sz, eng, st, zh, icol)
     return items, base, sz
+BANDS = {}
+def band_of(p, b):
+    """一行字壓在色條上（紅色章標題條、膠囊）時，回傳色條上下緣 (top, bot)，否則 None。
+    PDF 行框左右外側 6～36px 各取一條：和行中心列顏色相近的連續列＝色條。條件：色條上下各有一列「本身均勻、但和色條不同色」
+    的邊界（大片色塊、紙面沒有邊界；被上方卡牌、下方文字列夾住的紙面，文字列不均勻，也不算：EUPoP 12-44 圖說曾被誤判）；
+    色條要包住整行字；文字色和色條色要有明顯差別；左右兩側都量到時上下緣要一致（差 ≤ 3px）。靠左的章標題色條左邊常只比字多十幾 px，只有一側量得到。"""
+    if b['id'] in BANDS: return BANDS[b['id']]
+    O = page('o', p).astype(np.int16); H, Wd = O.shape[:2]
+    x0, y0, x1, y1 = b['lines'][0]; lh = y1 - y0; res = []
+    Y0, Y1 = max(0, y0 - lh), min(H, y1 + lh); yc = (y0 + y1) // 2 - Y0
+    uni = lambda row: (np.abs(row - np.median(row, axis=0)).max(axis=1) <= 30).mean() >= 0.9
+    tc = np.array([int(text_colour(p, b)[i:i + 2], 16) for i in (1, 3, 5)])
+    for xa, xb in ((x1 + 6, x1 + 36), (x0 - 36, x0 - 6)):
+        if xa < 0 or xb > Wd: continue
+        S_ = O[Y0:Y1, xa:xb]; ref = np.median(S_[yc], axis=0)
+        ok = (np.abs(S_ - ref).max(axis=2) <= 30).mean(axis=1) >= 0.9
+        if not ok[yc]: continue
+        t = bt = yc
+        while t > 0 and ok[t - 1]: t -= 1
+        while bt < len(ok) - 1 and ok[bt + 1]: bt += 1
+        if t < 3 or bt > len(ok) - 4 or bt - t > 1.6 * lh: continue
+        if bt - t < 0.8 * lh or Y0 + t > y0 + 0.25 * lh or Y0 + bt < y1 - 0.25 * lh: continue   # 色條要包住整行字（只是行旁的細線、圖說旁的指示線不算）
+        ea, eb = S_[t - 3], S_[bt + 3]
+        if not (uni(ea) and uni(eb)) or min(np.abs(ea - ref).mean(), np.abs(eb - ref).mean()) < 50 or np.abs(tc - ref[::-1]).max() < 80: continue
+        res.append((Y0 + t, Y0 + bt))
+    if len(res) == 2 and (abs(res[0][0] - res[1][0]) > 3 or abs(res[0][1] - res[1][1]) > 3): res = []
+    BANDS[b['id']] = (min(r[0] for r in res), max(r[1] for r in res)) if res else None
+    return BANDS[b['id']]
+def ink_span(it):
+    """一行實際墨跡的上下範圍（相對 cy）：文字用字型量（排法和 GIMP、11 預覽一樣是 anchor 'lm'），圖示用高度"""
+    t_, b_ = [], []
+    for s_ in it['segs']:
+        if s_['type'] == 'text' and s_['text'].strip():
+            bb = load_font(s_.get('weight', 'Regular'), s_['size']).getbbox(s_['text'], anchor='lm'); t_.append(bb[1]); b_.append(bb[3])
+        elif s_['type'] == 'icon':
+            hh = ICON.get(s_.get('id'), {}).get('h', s_.get('h', 0)) or 0; t_.append(-hh / 2); b_.append(hh / 2)
+    return (min(t_), max(b_)) if t_ else (-0.47 * seg_size(it), 0.47 * seg_size(it))
+def fit_band(p, b, items, sz, eng, st, zh, icol):
+    """色條上的一行字（章標題）：中文墨跡置中在色條上下緣之間，上下至少留 max(4px, 色條高 6%)，放不下就縮字。
+    原本用 PDF 行框定位：行框下半含英文下伸部的空間，全大寫標題的字心在行框中心之上，
+    中文對齊行框中心會整體偏下，字底超出色條（EUPoP 章標題「2. 遊戲概覽」等，2026-12-24）。
+    墨跡高度要用字型實際量：「圖」「寫」這類字比一般字高，用固定比例估會碰到色條上緣。"""
+    if len(items) != 1 or len(b['lines']) != 1: return items, sz, eng
+    bd = band_of(p, b)
+    if not bd: return items, sz, eng
+    top, bot = bd; h = bot - top + 1; m = max(4, 0.06 * h)
+    while True:
+        t_, b_ = ink_span(items[0])
+        if b_ - t_ <= h - 2 * m or sz <= 16: break
+        s2 = sz - 1                                                         # 放不下：縮 1px 再量
+        e2 = Engine(styles=dict(st, rule=dict(st['rule'], size=s2), label=dict(st['label'], size=s2), head=dict(st['head'], size=s2)), icons=ICON)
+        it2 = e2.single_line(with_icons(zh, icol, s2), 'rule', 0, 0, max_w=None); w2 = e2.width_of(it2['segs'])
+        if 'x0' in items[0]: it2['x0'] = items[0]['x0']; it2['cx'] = it2['x0'] + w2 / 2
+        else: it2['cx'] = items[0]['cx']
+        items, sz, eng = [it2], s2, e2
+    items[0]['cy'] = (top + bot) / 2 - (t_ + b_) / 2
+    return items, sz, eng
 def clear_above(p, b, items, sz, eng, st, zh, icol, bot):
     """往上長的標題不可碰到上方的分隔線、框線（原書標題上方常有繩索、花邊）：
     先往下移（不超過下方可用空間），還是碰到就縮字（一行的標題）。

@@ -9,6 +9,7 @@ import pymupdf as fitz
 import numpy as np, cv2
 from book import W, S, PDF, MIN_PT, BODY_PT, KEEP, PROTECT, EXTRA_CLEAR, CFG, is_icon_font, glyph_prefix
 HEADING_FILL = CFG.get('heading_fill', 'rowinterp')   # 標題清除方式：rowinterp（色條、膠囊框上的標題）／boxfill（標題直接壓在有紋理的背景上，例：星空）
+HEADING_FILL_ID = CFG.get('heading_fill_by_id', {})   # 段落 id → rowinterp／boxfill／inpaint：個別標題另外指定（同一本書色條標題用逐列內插、封面插圖上的大標題用 inpaint）
 from boxfill import boxfill
 DOC = fitz.open(PDF)
 B = json.load(open(W('blocks_v2.json'), encoding='utf-8'))
@@ -55,7 +56,7 @@ for p in pages:
     for b in B[str(p)]:
         if b['id'] in KEEP or re.fullmatch(r'(\s|\{icon:[^}]*\}|\*)*', b['en']): continue   # 保留段落、只有圖示（圖示說明區）：不碰
         M = np.zeros(g.shape, np.uint8)
-        up = 10 if (b['heading'] and HEADING_FILL == 'boxfill') else 3      # 標題字母可能比 PDF 行高還高
+        up = 10 if (b['heading'] and HEADING_FILL_ID.get(b['id'], HEADING_FILL) in ('boxfill', 'inpaint')) else 3      # 標題字母可能比 PDF 行高還高
         for (x0, y0, x1, y1) in b['lines']:
             M[max(0, y0 - up):y1 + 4, max(0, x0 - 4):x1 + 5] = 1
         bx0_, by0_, bx1_, by1_ = b['bbox']; ICB = []
@@ -83,7 +84,15 @@ for p in pages:
                 lr = np.nonzero(line_rows)[0] + Y0                      # 不碰緊貼字母的框線／分隔線
                 ry1 = min([ry1] + [int(r) - 1 for r in lr if r > Y0 + ys.max()])
                 ry0 = max([ry0] + [int(r) + 1 for r in lr if r < Y0 + ys.min()])
-                if HEADING_FILL == 'boxfill':                           # 整個字的矩形用 boxfill 補（複製左右同列的背景紋理，例：星空）；框線列不碰
+                hf = HEADING_FILL_ID.get(b['id'], HEADING_FILL)
+                if hf == 'inpaint':                                     # 只補字母形狀（Telea）：標題壓在插圖上（封面城市、風景），逐列內插、boxfill 都會拉出橫紋方塊
+                    mh = np.zeros(g.shape, np.uint8); kr = band.copy(); kr[:max(0, ry0 - Y0)] = False; kr[ry1 - Y0 + 1:] = False
+                    mh[Y0:Y1, x0:x1] = kr
+                    mh = cv2.dilate(mh, np.ones((9, 9), np.uint8)); mh[cv2.dilate(hline.astype(np.uint8), np.ones((3, 1), np.uint8)) > 0] = 0
+                    P_ = 40; cy0, cx0 = max(0, ry0 - P_), max(0, rx0 - P_); cy1, cx1 = min(g.shape[0], ry1 + P_), min(g.shape[1], rx1 + P_)
+                    out[cy0:cy1, cx0:cx1] = cv2.inpaint(out[cy0:cy1, cx0:cx1], mh[cy0:cy1, cx0:cx1], 10, cv2.INPAINT_TELEA)
+                    allm |= mh > 0; continue
+                if hf == 'boxfill':                                     # 整個字的矩形用 boxfill 補（複製左右同列的背景紋理，例：星空）；框線列不碰
                     mh = np.zeros(g.shape, bool); mh[ry0:ry1 + 1, rx0:rx1 + 1] = True
                     mh &= ~cv2.dilate(hline.astype(np.uint8), np.ones((3, 1), np.uint8)).astype(bool)
                     P_ = 60; out = boxfill(out, mh, max(0, rx0 - P_), max(0, ry0 - P_), min(g.shape[1], rx1 + P_), min(g.shape[0], ry1 + P_), inset=0)
