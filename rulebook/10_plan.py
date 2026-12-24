@@ -498,7 +498,10 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
             it2, _s = e2.layout_block([brk(with_icons(zh, icol, s2))], (x0 + x1) / 2, w_, y0, bot, y0, 'top', base_size=s2, min_size=s2,
                                       leading=1.2, par_gap=0.3, balance=False)
             if len(it2) == 1:
-                items, sz, eng = it2, s2, e2; break
+                items, sz, eng = it2, s2, e2
+                if b['align'] == 'left':                                  # 重排成一行後要重新靠左（否則以中心定位，往左超出邊線：EUPoP 第 42 頁章標題，2026-12-24）
+                    w = eng.width_of(items[0]['segs']); items[0]['x0'] = x0; items[0]['cx'] = x0 + w / 2
+                break
     if heading and nl >= 2 and len(items) < nl:                       # 兩行英文標題變成一行中文：貼齊原本最後一行（下方常有分隔線）
         dy = (b['lines'][-1][1] + b['lines'][-1][3]) / 2 - items[-1]['cy']
         if dy > 0:

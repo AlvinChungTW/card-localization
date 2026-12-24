@@ -35,7 +35,8 @@ except Exception:
 def clean(zh, icon_names):
     """去掉排版標記，給人看的版本：| 刪除、[b][i][h][p] 刪除、{id} → 〔名稱〕"""
     s = zh.replace('|', '')
-    s = re.sub(r'\[/?[bihp]\]', '', s)   # [p]…[/p]＝膠囊（白色圓角框裡的名稱），給人看時去掉標記
+    s = re.sub(r'\[/?[bihpruk]\]', '', s)   # [p]…[/p]＝膠囊（白色圓角框裡的名稱）；[r][u][k]＝規則書換色，給人看時去掉標記
+    s = s.replace('\t', ' …… ').replace('⦅', '').replace('⦆', '')   # 規則書：目錄 tab、不斷開記號（2026-12-24）
     return re.sub(r'\{([\w\-#]+)\}', lambda m: '〔%s〕' % icon_names.get(m.group(1), '圖示'), s)
 
 
