@@ -4,7 +4,7 @@
 #   選項（可省略）：{"color": "#25408f", "weight": "Bold"}，例：膠囊、色塊裡的名稱要用原本的字色與粗細。
 #   英文寫成 "@3-10+3-11" 時，位置＝這幾個段落 bbox 的聯集。
 # label_center 列出的段落置中（例：圖示下方的說明），其餘靠左。新書先設 {}，預覽看到黏在一起的標籤再加。
-import json
+import json, re
 import pymupdf as fitz
 from book import W, S, PDF, LABELS, LABEL_CENTER
 B = json.load(open(W('blocks_v2.json'), encoding='utf-8')); idx = {b['id']: b for bl in B.values() for b in bl}
@@ -24,8 +24,16 @@ for bid, pairs in LABELS.items():
             ids = en[1:].split('+'); bb = [idx[i]['bbox'] for i in ids]
             r = [min(x[0] for x in bb), min(x[1] for x in bb), max(x[2] for x in bb), max(x[3] for x in bb)]
         else:
+            nth = None
+            m_ = re.fullmatch(r'(.*)#(\d+)', en)
+            if m_: en, nth = m_.group(1), int(m_.group(2))           # 「5#2」：同一列由左數第 2 個（表格中同一列重複的數字）（2026-12-24）
             enn = ' '.join(en.replace('\xa0', ' ').split())
             c = [s for s in spans if s[0] == enn and abs(s[2] - b['size']) < 0.6]
+            if nth and c:
+                bx_ = (b['bbox'][1] + b['bbox'][3]) / 2
+                row = min(round(abs((s[1][1] + s[1][3]) / 2 - bx_) / 10) for s in c)
+                c = sorted([s for s in c if round(abs((s[1][1] + s[1][3]) / 2 - bx_) / 10) == row], key=lambda s: s[1][0])
+                c = [c[min(nth, len(c)) - 1]]
             if not c: print('NOT FOUND', bid, en); continue
             bx = (b['bbox'][1] + b['bbox'][3]) / 2
             # 同一列有同名標籤（左右兩欄的表頭，例：兩欄都有 Type／Number）：優先取在本段左緣右側、離本段最近的（2026-12-22）

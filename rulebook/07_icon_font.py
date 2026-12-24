@@ -64,6 +64,12 @@ else:                                                                   # 裸 CF
                     if cs.index(n) == gid: return top, n
                     best = best or (top, n)
         if best: return best
+        # 名稱對不上（Mac 編碼的 U+F8FF＝apple、自訂字形名）→ 用 glyph id 直接取「實際使用的子集」裡的字形（2026-12-24 EUPoP）
+        for xr in dict.fromkeys([src[u][1]] + fam_x.get(fam, [])):
+            if not xr: continue
+            top = cff_of(xr); cs = list(top.charset)
+            if 0 < gid < len(cs):
+                print('⚠ U+%04X 用 glyph id %d（%s）取字形' % (u, gid, cs[gid])); return top, cs[gid]
         raise SystemExit('找不到圖示字形：%s U+%04X（%s）' % (chr(u), u, fam))
     order = ['.notdef']; cmap = {}; chars = {}; metrics = {'.notdef': (500, 0)}
     p = T2CharStringPen(500, None); chars['.notdef'] = p.getCharString()

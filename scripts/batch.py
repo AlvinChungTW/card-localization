@@ -41,8 +41,15 @@ except Exception:
 STATES = ('未開始', '製作中', '完成')
 
 
+KNOWN_EXT = ('.pdf', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.xcf', '.txt')
+
+
 def stem(n):
-    return os.path.splitext(os.path.basename(n))[0]
+    # 只去掉已知副檔名：「EUPoP-Rules-1.3-single_pages」沒有 .pdf 時，
+    # splitext 會把「.3-single_pages」當副檔名（2026-12-24）
+    b = os.path.basename(n)
+    r, e = os.path.splitext(b)
+    return r if e.lower() in KNOWN_EXT else b
 
 
 DONE_PREFIX = '完成_'                     # 結案的桌遊資料夾名稱前綴（close 加上、reopen 去掉）

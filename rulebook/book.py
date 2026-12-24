@@ -82,6 +82,19 @@ SPLIT_NUMBERED = CFG.get('split_numbered_lines', True)    # 同一左緣、連�
 FIRST_INDENT_SPLIT = CFG.get('first_line_indent_split', False)   # 首行縮排分段的書：連續兩行都在首行縮排位置（一行的對白、問與答）各自成段（2026-12-24 Long Live the King）
 
 
+GLYPH_ICONS = CFG.get('glyph_icons', {})                 # 符號字型（頁碼方框、圓圈編號、勾號）→ 代號前綴：02 換成圖片圖示 {前綴字級_字元}，07b 從原圖剪 PNG
+
+
+def glyph_prefix(name):
+    return next((v for k, v in GLYPH_ICONS.items() if k in name), None)
+
+
+def glyph_token(font, size, text):
+    """符號字型片段 → 圖片圖示代號（字母數字照寫、其他字元寫 hex）；一個片段一個代號（頁碼方框「22」是一個框）"""
+    pre = glyph_prefix(font)
+    return ['{%s%d_%s}' % (pre, round(size), w if w.isascii() and w.isalnum() else ''.join('%x' % ord(c) for c in w)) for w in text.split()]
+
+
 def is_icon_font(name):
     return bool(ICON_FONT) and ICON_FONT in name
 

@@ -59,5 +59,14 @@
  "split_numbered_lines": true,
  "_heading_icon_merge": "02 分段規則：標題同一行緊接的圖示併進標題（中文標題變短時圖示跟著走）；同一左緣的連續編號步驟各自成段。已經翻譯好的書要重跑 02、又不想讓段落 id 改變時設 false",
  "first_line_indent_split": false,
- "_first_line_indent_split": "02 分段規則：首行縮排分段的書設 true，連續兩行都在首行縮排位置（一行的對白、問與答）各自成段（2026-12-24）"
+ "_first_line_indent_split": "02 分段規則：首行縮排分段的書設 true，連續兩行都在首行縮排位置（一行的對白、問與答）各自成段（2026-12-24）",
+ "glyph_icons": {},
+ "_glyph_icons": "符號字型（頁碼方框、圓圈編號、勾號）→ 代號前綴，例：{\"BundesbahnPi\": \"bp\", \"Katalogziffern\": \"kz\", \"ZapfDingbats\": \"zd\"}；02 換成 {bp10_22} 代號，07b_glyph_icons.py 剪成圖片圖示（2026-12-24）",
+ "glyph_scale": 1.15,
+ "icon_by_name": false,
+ "_icon_by_name": "true：08 依〔名稱〕直接對應圖示（不依英文順序）；圖示名稱唯一時建議開啟",
+ "body_leading": 1.32,
+ "_body_leading": "內文行距；原書很密（行距 1.2）時可設 1.25",
+ "subhead_chain": true,
+ "_subhead_chain": "段落小標題串進同欄內文組一起往下排（預設 true）"
 }

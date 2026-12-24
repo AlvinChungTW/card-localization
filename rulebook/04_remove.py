@@ -7,7 +7,7 @@
 import json, sys, os, re
 import pymupdf as fitz
 import numpy as np, cv2
-from book import W, S, PDF, MIN_PT, BODY_PT, KEEP, PROTECT, EXTRA_CLEAR, CFG, is_icon_font
+from book import W, S, PDF, MIN_PT, BODY_PT, KEEP, PROTECT, EXTRA_CLEAR, CFG, is_icon_font, glyph_prefix
 HEADING_FILL = CFG.get('heading_fill', 'rowinterp')   # 標題清除方式：rowinterp（色條、膠囊框上的標題）／boxfill（標題直接壓在有紋理的背景上，例：星空）
 from boxfill import boxfill
 DOC = fitz.open(PDF)
@@ -115,7 +115,7 @@ for p in pages:
         for l in blk.get('lines', []):
             for sp in l['spans']:
                 t = ''.join(c['c'] for c in sp['chars'])
-                if sp['size'] < MIN_PT or is_icon_font(sp['font']) or not re.search('[A-Za-z]', t): continue
+                if sp['size'] < MIN_PT or is_icon_font(sp['font']) or glyph_prefix(sp['font']) or not re.search('[A-Za-z]', t): continue   # 符號字型（圓圈編號）的單一字母幾乎出現在任何英文裡，會把插圖上的編號當殘字清掉（2026-12-24）
                 tn = NORM(t)
                 if not any(tn in e for e in EN): continue
                 bx = [v * S for v in sp['bbox']]

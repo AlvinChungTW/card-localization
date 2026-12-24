@@ -9,6 +9,9 @@
 import json, re, sys, os
 import numpy as np, cv2
 import pymupdf as fitz
+from book import CFG as _CFG
+SUBHEAD_CHAIN = _CFG.get('subhead_chain', True)
+BODY_LEADING = _CFG.get('body_leading', 1.32)                          # 內文行距（原書很密、行距 1.2 時可設 1.25：同樣空間放得下大一點的字）
 from book import (W, S, PDF, GLOSSARY, BODY_PT, KEEP, CAPTIONS, BODY_EXTRA, UNIFORM, KMAX, SIDE_FRAME, IMAGE_ICONS,
                   COLOUR_TAGS, MARKER_COLOUR, RELATED_PREFIX, OBSTACLES, is_icon_font)
 from zh_engine import Engine, load_font
@@ -240,7 +243,7 @@ def rect_clear(p, b, blocks, rects, ob_frac=0.002):
 def item_rects(items):
     e_ = Engine(styles=dict(rule=dict(weight='Regular', size=30, color='#000000')), icons=ICON); out = []
     for it in items:
-        s_ = max(s['size'] for s in it['segs'] if s['type'] == 'text'); w = e_.width_of(it['segs'])
+        s_ = seg_size(it); w = e_.width_of(it['segs'])
         xl = it.get('x0', it['cx'] - w / 2); out.append([xl, it['cy'] - 0.5 * s_, xl + w, it['cy'] + 0.5 * s_])
     return out
 def free_w(p, x0, xmax, ya, yb):
@@ -295,6 +298,12 @@ def cap_span(p, b, blocks):
         elif q[0] >= x1: R = min(R, q[0])
     pl_ = min(c['bbox'][0] for c in blocks); pr_ = max(c['bbox'][2] for c in blocks)   # 不超出這一頁文字的左右邊界（頁面邊框偵測不一定抓得到）
     return min(x0, max(L + 30, pl_)), max(x1, min(R - 30, pr_))
+def is_subhead(b):
+    """段落小標題：不是標題字型、單行、靠左、比內文大一點（≤1.3 倍）的粗體字（「Token Limits」「Cubes (Monarch Power…)」）。
+    舊版不參與串接，固定在原位置：一欄被好幾個小標題切成小段，每段只能用自己原本的高度，中文行距放大後差一行就整段縮字
+    （EUPoP 第 2 頁右欄 1.0～1.04 倍、左欄 1.2 倍）。book.json subhead_chain=false 可關掉。"""
+    return SUBHEAD_CHAIN and not b['heading'] and b['align'] == 'left' and len(b['lines']) == 1 and b['id'] not in LAB \
+        and BODY_PT + 0.5 <= b['size'] <= 1.3 * BODY_PT and b['en'].lstrip().startswith('**')
 def is_body(b, zh):
     """內文＝原文 10pt（一般段落、條列、引言）；9pt 的圖說、標籤、製作名單維持原比例"""
     return not b['heading'] and b['id'] not in LAB and (abs(b['size'] - BODY_PT) < 0.3 or b['id'] in BODY_EXTRA)
@@ -317,7 +326,8 @@ def _limits(p, b, blocks):
     tb = tint_box(p, b, blocks) if b['id'] in TINTED else None
     if tb: bot = min(bot, tb[1] - 0.3 * size_px)                         # 被色塊切開的條列裡、在色塊上的段落：不超出色塊下緣（其他段落不受影響：圖上的標籤也常落在單色區塊上）
     return max(bot, y1 + 2)
-def shape_wrap(p, eng, z, x0, xlim, y0, size, ind, leading=1.32):
+def shape_wrap(p, eng, z, x0, xlim, y0, size, ind, leading=None):
+    leading = leading or BODY_LEADING
     """繞圖排：逐行量右側的插圖，每行的可用寬度＝到插圖前 30px。插圖旁的行短、插圖下方恢復全寬（原書文字繞著插圖排的版面）。
     回傳 items（靠左，含 x0）；ind＝第二行起的懸掛縮排。"""
     qc = eng.ST.get('quote_color')
@@ -408,7 +418,7 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
         w_ = maxw
         for _2 in range(4):                                           # v2：依實際排到的列偵測右側插圖，算可用寬度
             items, sz = eng.layout_block([brk(z)], (x0 + x1) / 2, w_ , y0, bot, y0, 'top', base_size=size,
-                                         min_size=(max(16, int(base / k * 0.62)) if shrink else size), leading=1.32 if not heading else 1.2, par_gap=0.3, balance=(b['align'] != 'left'), italic_delta=idelta)
+                                         min_size=(max(16, int(base / k * 0.62)) if shrink else size), leading=BODY_LEADING if not heading else 1.2, par_gap=0.3, balance=(b['align'] != 'left'), italic_delta=idelta)
             if not flow: break
             ya = min(it['cy'] for it in items) - 0.5 * sz; yb = max(it['cy'] for it in items) + 0.5 * sz   # 只看字身高度：0.7 會碰到上一段的膠囊、框線
             fw = free_w(p, x0 + ind, max(xr, x0 + maxw_full) + 4, ya, yb) + ind
@@ -418,7 +428,7 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
             n0 = len(items); w2 = int(w_) - 8
             while w2 > 0.55 * w_:
                 it2, sz2 = eng.layout_block([brk(z)], (x0 + x1) / 2, w2, y0, bot, y0, 'top', base_size=size,
-                                            min_size=(max(16, int(base / k * 0.62)) if shrink else size), leading=1.32 if not heading else 1.2, par_gap=0.3, balance=False, italic_delta=idelta)
+                                            min_size=(max(16, int(base / k * 0.62)) if shrink else size), leading=BODY_LEADING if not heading else 1.2, par_gap=0.3, balance=False, italic_delta=idelta)
                 if len(it2) != n0 or sz2 != sz: break
                 if eng.width_of(it2[-1]['segs']) >= 2.6 * sz: items = it2; break
                 w2 -= 8
@@ -442,7 +452,7 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
             st2 = dict(st, rule=dict(st['rule'], size=s2), label=dict(st['label'], size=s2), head=dict(st['head'], size=s2))
             e2 = Engine(styles=st2, icons=ICON)
             it2, _s = e2.layout_block([brk(with_icons(zh, icol, s2))], (x0 + x1) / 2, w_, y0, bot, y0, 'top', base_size=s2, min_size=s2,
-                                      leading=1.32, par_gap=0.3, balance=False)
+                                      leading=BODY_LEADING, par_gap=0.3, balance=False)
             if len(it2) == 1:
                 items, sz, eng = it2, s2, e2; break
     quote_r = None
@@ -473,7 +483,7 @@ def layout(p, b, blocks, k, top=None, bot_override=None, shrink=True, idelta=2):
         if m2 and re.sub(TAG_RE, '', zh[:m2.start()]).strip():
             e4 = Engine(styles=dict(st, rule=dict(st['rule'], size=sz), label=dict(st['label'], size=sz), head=dict(st['head'], size=sz)), icons=ICON)
             it4, s4 = e4.layout_block([brk(with_icons(zh[:m2.start()].rstrip(), icol, sz)), brk(with_icons(zh[m2.start():], icol, sz))], (x0 + x1) / 2, w_, y0, bot, y0, 'top',
-                                      base_size=sz, min_size=sz, leading=1.32, par_gap=0.0, balance=False)
+                                      base_size=sz, min_size=sz, leading=BODY_LEADING, par_gap=0.0, balance=False)
             if len(it4) == 2 and len(items) >= 2 and it4[-1]['cy'] + 0.62 * sz <= max(bot, items[-1]['cy'] + 0.62 * sz) + 1: items, eng = it4, e4
     for i_, it in enumerate(items):
         w = eng.width_of(it['segs'])
@@ -576,8 +586,9 @@ def tint_families(G):
 def chains(p, blocks):
     """同一欄、左右對齊、中間沒有插圖的連續內文段落串成一組（v2：段落可上下遞補空間）。
     短項目之間相隔一行以上（配件清單：每項對著旁邊的圖）不串接，各自成組，排在原位置的中心、可往上下空白長大。"""
-    body = [b for b in blocks if ZH.get(b['id']) and b['id'] not in KEEP and is_body(b, ZH[b['id']])
+    body = [b for b in blocks if ZH.get(b['id']) and b['id'] not in KEEP and (is_body(b, ZH[b['id']]) or is_subhead(b))
             and '\n' not in ZH[b['id']] and '\t' not in ZH[b['id']]]   # 逐行對應的段落（目錄、原文分行的短條列）走 leader_lines，不串接（2026-12-22）
+            # 段落小標題（is_subhead）也串進同欄的組：小標題跟著內文往下移，後面的段落才能借用下方空間（2026-12-24 EUPoP）
     nxt = {}
     for b in body:
         x0, y0, x1, _ = b['bbox']; y1 = eff_y1(b, blocks)                      # 含併入本段的續行（條列第二行起另成一段、譯文空字串）
@@ -634,12 +645,16 @@ def slot(p, g, blocks, xs=None):
         elif nx['heading']: hi = min(hi, nx['bbox'][1] - 0.35 * ln)
     center = pv is None or y0 - pv['bbox'][3] >= ln                     # 和上一段相隔一行以上：對準原位置中心；否則對齊原本上緣
     return min(lo, y0), max(hi, y1), center
+def seg_size(it):
+    """一行的字級；只有圖示的行（換行後一行只剩圖示）用圖示高度（2026-12-24）"""
+    t = [s_['size'] for s_ in it['segs'] if s_['type'] == 'text']
+    return max(t) if t else max([ICON.get(s_.get('id'), {}).get('h', 30) for s_ in it['segs']] or [30])
 def layout_group(p, g, blocks, k):
     """依序排：每段從上一段結束處＋原段距開始；回傳 (每段 items, 是否放得下)"""
     y = g[0]['bbox'][1]; res = []; bot = limits(p, g[-1], blocks); same = True
     for i, b in enumerate(g):
         items, base, sz = layout(p, b, blocks, k, top=y, bot_override=10 ** 6, shrink=False)
-        end = max(it['cy'] + 0.62 * max(s_['size'] for s_ in it['segs'] if s_['type'] == 'text') for it in items)
+        end = max(it['cy'] + 0.62 * seg_size(it) for it in items)
         res.append(items)
         nlm_ = len(b['lines']) + merged_lines(b, blocks)
         if sz < base or len(items) > (1 if nlm_ == 1 else nlm_ + 1): same = False   # 短項目：原文一行的不可斷成兩行、不可縮字（含併入的行）
@@ -647,7 +662,7 @@ def layout_group(p, g, blocks, k):
     if g[0]['id'] in SHORT_G:                                            # 短項目組：放在原位置中心，夾在可用範圍內
         allit = [it for r in res for it in r]
         lo, hi, center = slot(p, g, blocks, (min(it.get('x0', it['cx']) for it in allit) - 10, max(2 * it['cx'] - it.get('x0', it['cx']) for it in allit) + 10))
-        T = min(it['cy'] - 0.5 * max(s_['size'] for s_ in it['segs'] if s_['type'] == 'text') for it in allit); h = end - T
+        T = min(it['cy'] - 0.5 * seg_size(it) for it in allit); h = end - T
         top = ((g[0]['bbox'][1] + g[-1]['bbox'][3]) / 2 - h / 2) if center else g[0]['bbox'][1]
         top = max(lo, min(top, hi - h)); dy = top - T
         for it in allit: it['cy'] += dy
@@ -680,7 +695,7 @@ def leader_lines(p, b, k=1.0):
             itl = eng.single_line(with_icons(left, col, size), 'rule', 0, cy, max_w=None); wl = eng.width_of(itl['segs'])
             itl['x0'] = x0; itl['cx'] = x0 + wl / 2; items.append(itl)
             if not right:
-                if x0 + wl > x1 + 0.6 * size: ok = False
+                if x0 + wl > max(x1, b['bbox'][2]) + 0.6 * size: ok = False   # 行內有定位點空白（縮寫表「CB　Casus Belli」）時，行範圍只量到前半：可用到整段右緣
                 continue
             itr = eng.single_line(with_icons(right, col, size), 'rule', 0, cy, max_w=None); wr = eng.width_of(itr['segs'])
             itr['x0'] = x1 - wr; itr['cx'] = x1 - wr / 2; items.append(itr)
@@ -692,7 +707,7 @@ def leader_lines(p, b, k=1.0):
     LEADER_WARN.append((b['id'], 'does not fit'))
     return items
 def plan_size(v):
-    return max(s['size'] for it in v['items'] for s in it['segs'] if s['type'] == 'text')
+    return max([s['size'] for it in v['items'] for s in it['segs'] if s['type'] == 'text'] or [seg_size(it) for it in v['items']] or [0])
 def same_style_uniform(p, blocks, plan):
     """同一欄、上下相鄰（相隔 2.5 行內）、原文字級和字型都相同的非內文段落（信件本文＋署名、同一段引言拆成兩段）：字級一致，取最小。
     （原本各自放大到放得下的最大字級：信件本文長、只放大到 1.14 倍，署名短、放大到 1.29 倍，署名比本文大一截）"""
@@ -782,21 +797,22 @@ if __name__ == '__main__':
             if not ZH.get(b['id']) or b['id'] in KEEP or b['id'] in done: continue
             if '\t' in ZH[b['id']] or '\n' in ZH[b['id']]:                        # 目錄／索引：逐行對應原行位置；\t 左右兩欄，中間補點線
                 items = leader_lines(p, b, kp if (wv and (is_body(b, ZH[b['id']]) or b['size'] >= BODY_PT - 0.3)) else 1.0); plan[b['id']] = dict(page=p, name=b['id'], items=items)
-                rep.append((b['id'], items[0]['segs'][0]['size'] if items else 0, items[0]['segs'][0]['size'] if items else 0)); continue
+                sz0 = next((sg['size'] for it in items for sg in it['segs'] if 'size' in sg), 0)   # 行首可能是圖示（沒有字級）
+                rep.append((b['id'], sz0, sz0)); continue
             ks = kp if wv else KMAX                                             # 沒有內文段落的頁（配件頁）：小字、標籤用放大上限試，放不下再降
             body_px = BODY_PT * S * 0.92 * kp
             if b['id'] in LAB:                                                  # 並排標籤（圖解、配件名稱）：也照全頁倍率放大；不可碰到圖、其他段落、彼此黏在一起
                 v = LAB[b['id']]; col = text_colour(p, b); base0 = b['size'] * S * 0.92
                 def lab_items(size):
-                    eng = Engine(styles=dict(rule=dict(weight='Regular', size=size, color=col)), icons={}); out, rects = [], []
+                    eng = Engine(styles=dict(rule=dict(weight='Regular', size=size, color=col), label=dict(weight='Bold', size=size, color=col)), icons=ICON); out, rects = [], []
                     for lab in v['items']:
                         r = lab['rect']; lines = lab['text'].split(chr(10)); lh = round(size * 1.2)
                         cy0 = (r[1] + r[3]) / 2 - (len(lines) - 1) * lh / 2
                         le = eng if not (lab.get('color') or lab.get('weight')) else Engine(styles=dict(rule=dict(
-                            weight=lab.get('weight', 'Regular'), size=size, color=lab.get('color', col))), icons={})   # 標籤可指定字色、粗細（膠囊裡的名稱）
+                            weight=lab.get('weight', 'Regular'), size=size, color=lab.get('color', col)), label=dict(weight='Bold', size=size, color=lab.get('color', col))), icons=ICON)   # 標籤可指定字色、粗細（膠囊裡的名稱）
                         xs_ = []
                         for li, t in enumerate(lines):
-                            it = le.single_line(t, 'rule', 0, cy0 + li * lh, max_w=(r[2] - r[0] - 12) if lab.get('color') else None); w = le.width_of(it['segs'])
+                            it = le.single_line(with_icons(t, col, size), 'rule', 0, cy0 + li * lh, max_w=(r[2] - r[0] - 12) if lab.get('color') else None); w = le.width_of(it['segs'])   # 標籤也可含圖示 {ic_XXXX}、[b]（表格格子：「5〔杜卡特〕」）
                             it['cx'] = (r[0] + r[2]) / 2 if lab['align'] == 'center' else r[0] + w / 2
                             if lab['align'] != 'center': it['x0'] = r[0]
                             out.append(it); xs_ += [it['cx'] - w / 2, it['cx'] + w / 2]
