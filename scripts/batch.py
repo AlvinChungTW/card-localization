@@ -167,7 +167,7 @@ def match(root, text_file):
 def _fix_paths(root, notes_dir, old, new, dry):
     """把 製作筆記/ 裡寫死的「<根目錄名>/<舊資料夾>/…」換成新資料夾名稱。
     只換資料夾那一段（後面接 / \\ 或引號），用語表檔名（<桌遊名稱>_glossary.json）不動。"""
-    rx = re.compile(r'(' + re.escape(os.path.basename(os.path.normpath(root))) + r'[/\\]+)' + re.escape(old) + r'(?=[/\\\'"]|$)', re.M)
+    rx = re.compile(r'(' + re.escape(os.path.basename(os.path.abspath(root))) + r'[/\\]+)' + re.escape(old) + r'(?=[/\\\'"]|$)', re.M)
     total = 0
     for dp, dn, fn in os.walk(notes_dir):
         for f in fn:
@@ -224,7 +224,7 @@ def archive(root, game, name, test=False, dry=False):
     dst_parent = os.path.join(root, '測試') if test else os.path.join(gd, '完成')
     dst = os.path.join(dst_parent, name)
     if os.path.exists(dst): raise SystemExit(f'{dst} 已存在（同名的舊版？先問使用者）')
-    rb = re.escape(os.path.basename(os.path.normpath(root))); gb = re.escape(os.path.basename(gd)); nb = re.escape(name)
+    rb = re.escape(os.path.basename(os.path.abspath(root))); gb = re.escape(os.path.basename(gd)); nb = re.escape(name)
     if test:   # <root>/<桌遊>/<檔名> → <root>/測試/<檔名>
         rx = re.compile(r'(' + rb + r')([/\\]+)' + gb + r'[/\\]+' + nb + r'(?=[/\\\'"]|$)', re.M)
         rep = lambda m: m.group(1) + m.group(2) + '測試' + m.group(2) + name
