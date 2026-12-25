@@ -15,6 +15,7 @@ rotated=True 的倒轉半邊在轉正座標排好，GIMP 端會轉 180 度（仍
 - 規則字從 32px 往下試；一般行距到不了 32px 時改用緊行距（1.25／段距 0.30）再試、取大的（block()、multi()）；
   規則字下限 26px；斜體台詞比規則字小 2px，用斜體區分、不用淡色。
 - 卡牌種類標籤、內文小標題 [h] 一律 34px 粗體。
+- 圖示跟著字級、照原卡「圖示／文字」比例放大（zh_engine.icon_size，讀 icons.json 的 ih、cap）；排完跑 scripts/icon_check.py。
 - 排完跑對比檢查（contrast_pass）：規則字 ≥7:1、斜體 ≥6:1，達不到就照原色方向停在純黑／純白，不翻色。
 """
 import sys, os, json
@@ -54,9 +55,10 @@ def union(rs):
                 zx0=rs[0]['zx0'], zx1=rs[0]['zx1'], cx=float(np.median([r['cx'] for r in rs])))
 
 
-def single(markup, style, cx, cy, max_w, role):
-    """單行（卡名、標籤、按鈕）：放不下 max_w 就縮字"""
-    it = eng.single_line(markup, style, cx, cy, max_w=max_w); it['role'] = role; return it
+def single(markup, style, cx, cy, max_w, role, box=None):
+    """單行（卡名、標籤、按鈕）：放不下 max_w 就縮字。box＝(上緣, 下緣)：色條／標題框，旁邊的圖示放大後不可超出（上下各留 4px）"""
+    lim = 2 * min(cy - box[0], box[1] - cy) - 8 if box else None
+    it = eng.single_line(markup, style, cx, cy, max_w=max_w, icon_max_h=lim); it['role'] = role; return it
 
 
 LEADS = ((1.38, 0.45), (1.25, 0.30))   # 一般行距／段距 → 到不了最大字級時改用的緊行距（不要再緊：使用者選過 32px／1.25，沒選 34px／1.22）
@@ -116,7 +118,7 @@ U_SEC = fit_sections()
 def layout_sections(key, lay):
     cc = C[key]; items = []; rep = {}
     t = union(regs(lay, 0))
-    items.append(single(cc['title'], 'title', (t['zx0'] + t['zx1']) / 2, (t['by0'] + t['by1']) / 2, t['zx1'] - t['zx0'] - 40, 'title'))
+    items.append(single(cc['title'], 'title', (t['zx0'] + t['zx1']) / 2, (t['by0'] + t['by1']) / 2, t['zx1'] - t['zx0'] - 40, 'title', (t['top'], t['bottom'])))
     if cc.get('top'):
         r1 = union(regs(lay, 1))
         its, rep['top'] = block(cc['top'], r1['cx'], r1['zx1'] - r1['zx0'] - 40, r1['top'] + 6, r1['bottom'] - 6, (r1['by0'] + r1['by1']) / 2, 'centre', 'top')
@@ -131,14 +133,14 @@ def layout_sections(key, lay):
 def layout_body(key, lay):
     cc = C[key]; items = []; rep = {}
     t = union(regs(lay, 0))
-    items.append(single(cc['title'], 'title', (t['zx0'] + t['zx1']) / 2, (t['top'] + t['bottom']) / 2, t['zx1'] - t['zx0'] - 40, 'title'))
+    items.append(single(cc['title'], 'title', (t['zx0'] + t['zx1']) / 2, (t['top'] + t['bottom']) / 2, t['zx1'] - t['zx0'] - 40, 'title', (t['top'], t['bottom'])))
     b = union(regs(lay, 1))
     its, rep['body'] = block(cc['body'], (b['zx0'] + b['zx1']) / 2, b['zx1'] - b['zx0'] - 60, b['top'] + 8, b['bottom'] - 14, b['by0'] - 4, 'top', 'body')
     items += its
     if cc.get('tag'):
         tb = union(regs(lay, 2)); items.append(single(cc['tag'], 'tag', tb['cx'], (tb['by0'] + tb['by1']) / 2, tb['zx1'] - tb['zx0'] - 20, 'tag'))
     if cc.get('name'):
-        nb = union(regs(lay, 3)); items.append(single(cc['name'], 'name', nb['cx'], (nb['by0'] + nb['by1']) / 2, nb['zx1'] - nb['zx0'] - 40, 'name'))
+        nb = union(regs(lay, 3)); items.append(single(cc['name'], 'name', nb['cx'], (nb['by0'] + nb['by1']) / 2, nb['zx1'] - nb['zx0'] - 40, 'name', (nb['top'], nb['bottom'])))
     if cc.get('box'):
         cb = union(regs(lay, 4))
         its, rep['box'] = block(cc['box'], (cb['zx0'] + cb['zx1']) / 2, cb['zx1'] - cb['zx0'] - 40, cb['top'] + 6, cb['bottom'] - 6, (cb['top'] + cb['bottom']) / 2, 'centre', 'box')

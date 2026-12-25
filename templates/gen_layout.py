@@ -49,6 +49,18 @@ def cut_icon(C, bx, by, bw, bh):
     return np.dstack([np.clip(col, 0, 255), al * 255]).round().astype(np.uint8)
 
 
+def cap_height(D, INK, icons, ii):
+    """圖示同一行英文的大寫字高（px）：同列高度的字母連通塊，取高的那一群的中位數。字母太少回傳 None（排字時就和中文字一樣高）"""
+    x, y, w, h = icons[ii]; cy = y + h / 2
+    a, b = max(0, int(cy - h)), int(cy + h)
+    m = (D & INK)[a:b].copy()
+    for bx, by, bw, bh in icons: m[max(0, by - a):max(0, by + bh - a), bx:bx + bw] = False
+    n, _, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+    hs = [int(s[3]) for s in st[1:] if s[1] <= cy - a <= s[1] + s[3] and 8 <= s[3] <= 1.3 * max(h, 20) and s[4] >= 20 and s[1] > 0 and s[1] + s[3] < b - a]
+    if len(hs) < 3: return None
+    return round(float(np.median([v for v in hs if v >= 0.8 * np.percentile(hs, 90)])), 1)
+
+
 def main(wd):
     J = json.load(open(os.path.join(wd, 'patch_jobs.json'), encoding='utf-8'))
     os.makedirs(os.path.join(wd, 'zh', 'icons'), exist_ok=True); os.makedirs(os.path.join(wd, 'check'), exist_ok=True)
@@ -108,7 +120,9 @@ def main(wd):
         for ii, (bx, by, bw, bh) in enumerate(icons):
             iid = f'{k}#{ii}'; fn = iid.replace('#', '_') + '.png'
             imwrite(os.path.join(wd, 'zh', 'icons', fn), cut_icon(C, bx, by, bw, bh))
-            meta[iid] = dict(file=fn, w=int(bw + 2 * PAD), h=int(bh + 2 * PAD))
+            meta[iid] = dict(file=fn, w=int(bw + 2 * PAD), h=int(bh + 2 * PAD), ih=int(bh))
+            cap = cap_height(D, INK, icons, ii)
+            if cap: meta[iid]['cap'] = cap                                 # 原卡文字高：排字時依「圖示／文字」比例放大
             t = np.full((80, 100, 3), 255, np.uint8)
             rr = cv2.resize(C[by - PAD:by + bh + PAD, bx - PAD:bx + bw + PAD], None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)[:64, :100]
             t[:rr.shape[0], :rr.shape[1]] = rr; cv2.putText(t, iid, (2, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1); tiles.append(t)

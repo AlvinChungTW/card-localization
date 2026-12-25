@@ -73,6 +73,8 @@ def load_font(weight, size, path=None):
     return f
 
 
+CJK_INK = 0.92                                       # 中文字的實際高度 ÷ 字級（Noto Sans TC）
+ICON_MAX = 1.15                                      # 圖示放大的上限 ÷ 字級
 ITALIC_WIDEN = 1.05                                  # GIMP 斜體是傾斜合成，約寬 5%
 
 
@@ -101,11 +103,30 @@ class Engine:
     def tw(self, text, weight, size, italic=False):
         return self.font(weight, size).getlength(text) * (ITALIC_WIDEN if italic else 1.0)
 
-    def icon_w(self, iid):
-        return self.ICON.get(iid, {}).get('w', 30) + 2 * self.gap
+    def icon_size(self, iid, size, max_h=None):
+        """句中（標題旁）圖示跟著字級走 → (w, h, ih)；w、h＝圖層尺寸，ih＝圖示本體高（不含透明邊）。
+        icons.json 每筆：w、h（圖層），可另有
+          ih   圖示本體高（沒有就當成 h）
+          cap  原卡同一行英文的大寫字高（px）→ 本體高／cap＝原卡的圖示與文字比例
+          fixed: true  不縮放（已依字級產生的圖示：字型渲染、膠囊）
+        規則：本體高＝原卡比例 × 中文字高（CJK_INK × 字級），最多 ICON_MAX × 字級（不撞上下行）；沒有 cap 就和中文字一樣高
+        （扁長的圖示改看寬度，避免太寬）。只放大、不縮小：原本就比較大的圖示維持原尺寸。
+        max_h：標題框、色條裡可用的高度（上下留邊後），圖示本體不可超過。"""
+        m = self.ICON.get(iid, {}); w, h = m.get('w', 30), m.get('h', 30); ih = m.get('ih') or h
+        k = 1.0
+        if not m.get('fixed') and size:
+            glyph = CJK_INK * size
+            if m.get('cap'): tgt = min(ih / m['cap'] * glyph, ICON_MAX * size)
+            else: tgt = min(glyph, glyph * 1.6 * ih / max(w - (h - ih), 1))
+            k = max(1.0, tgt / ih)
+        if max_h and ih * k > max_h: k = max_h / ih
+        return max(1, round(w * k)), max(1, round(h * k)), ih * k
+
+    def icon_w(self, iid, size=None):
+        return self.icon_size(iid, size)[0] + 2 * self.gap
 
     # ---------- tokenising / wrapping ----------
-    def tokens(self, par, base, size):
+    def tokens(self, par, base, size, icon_max_h=None):
         """par: marked-up paragraph; base: style key for plain text; returns unbreakable chunks."""
         out, bold, ital, head, colr = [], False, False, False, None
         for part in re.split(r'(\[b\]|\[/b\]|\[h\]|\[/h\]|\[i\]|\[/i\]|\[c=#[0-9a-fA-F]{6}\]|\[/c\]|\{[\w\-#]+\}|\|)', par):
@@ -118,7 +139,8 @@ class Engine:
             if not part: continue
             m = re.fullmatch(r'\{([\w\-#]+)\}', part)
             if m:
-                out.append(dict(kind='icon', id=m.group(1), w=self.icon_w(m.group(1)))); continue
+                iw, ih_, ink = self.icon_size(m.group(1), self.ST['head']['size'] if head else size, icon_max_h)
+                out.append(dict(kind='icon', id=m.group(1), w=iw + 2 * self.gap, iw=iw, ih=ih_, ink=ink, limited=bool(icon_max_h and ink >= icon_max_h - 0.5))); continue
             st = self.ST['head'] if head else (self.ST['label'] if bold else self.ST[base])
             sz = st['size'] if head else size
             out.append(dict(kind='text', text=part, st=st, italic=ital, size=sz, w=self.tw(part, st['weight'], sz, ital), col=colr))
@@ -155,7 +177,8 @@ class Engine:
         for c in line:
             for t in c['parts']:
                 if t['kind'] == 'icon':
-                    segs.append(dict(type='icon', id=t['id'], file=self.ICON.get(t['id'], {}).get('file', t['id'] + '.png'), pad=self.gap))
+                    segs.append(dict(type='icon', id=t['id'], file=self.ICON.get(t['id'], {}).get('file', t['id'] + '.png'), pad=self.gap,
+                                     w=t['iw'], h=t['ih'], ink=round(t['ink'], 1), **({'limited': True} if t.get('limited') else {})))      # 圖層尺寸寫進 plan：換行、預覽、GIMP 用同一個數字
                     continue
                 col = t.get('col') or (quote_color if (t['italic'] and quote_color) else t['st']['color'])
                 if (segs and segs[-1]['type'] == 'text' and segs[-1]['color'] == col
@@ -167,7 +190,7 @@ class Engine:
         return segs
 
     def width_of(self, segs):
-        return sum(self.icon_w(s['id']) if s['type'] == 'icon' else self.tw(s['text'], s['weight'], s['size'], s.get('italic'))
+        return sum((s['w'] + 2 * s.get('pad', 0) if 'w' in s else self.icon_w(s['id'])) if s['type'] == 'icon' else self.tw(s['text'], s['weight'], s['size'], s.get('italic'))
                    for s in segs)
 
     # ---------- layout ----------
@@ -202,12 +225,12 @@ class Engine:
             size -= 1
         return [dict(cx=cx, cy=y0 + y, segs=r['segs']) for r, y in zip(rows, ys)], size
 
-    def single_line(self, markup, style, cx, cy, max_w=None, min_size=18, italic=False):
-        """one-line item (titles, names, tabs, buttons): shrinks until it fits max_w"""
+    def single_line(self, markup, style, cx, cy, max_w=None, min_size=18, italic=False, icon_max_h=None):
+        """one-line item (titles, names, tabs, buttons): shrinks until it fits max_w。icon_max_h：色條／標題框高減上下邊距"""
         size = self.ST[style]['size']
         while True:
             if any(t in markup for t in ('[b]', '[i]', '[h]', '[c=', '{')):
-                segs = self.line_segs([c for c in self.tokens(markup.replace('|', ''), style, size)])
+                segs = self.line_segs([c for c in self.tokens(markup.replace('|', ''), style, size, icon_max_h)])
             else:
                 segs = [self.seg(markup, self.ST[style], italic, size)]
             if max_w is None or self.width_of(segs) <= max_w or size <= min_size:

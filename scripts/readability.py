@@ -38,7 +38,7 @@ def fix_colour(col_hex, bg, target, allow_flip=False):
     return rgb2hex(cc), ratio(cc, bg)
 
 def seg_width(s, font_fn, icon_w):
-    if s['type'] == 'icon': return icon_w(s) + 2 * s.get('pad', 0)
+    if s['type'] == 'icon': return (s['w'] if 'w' in s else icon_w(s)) + 2 * s.get('pad', 0)
     return font_fn(s['weight'], s['size']).getlength(s['text']) * (1.05 if s.get('italic') else 1)
 
 def contrast_pass(plan, bg_lookup, font_fn, icon_w, t_rule=7.0, t_ital=6.0, allow_flip=False):

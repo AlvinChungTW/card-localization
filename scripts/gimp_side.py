@@ -169,10 +169,15 @@ def _make_seg(im, parent, s, icon_dir, line_size=None):
         lay = Gimp.file_load_layer(Gimp.RunMode.NONINTERACTIVE, im, Gio.File.new_for_path(os.path.join(icon_dir, fn)))
         im.insert_layer(lay, parent, 0)
         lay.set_name('圖示 ' + str(s.get('id') or s.get('name')))
-        if line_size and lay.get_height() < 0.75 * line_size:          # 圖示隨字放大到字高 80%
-            tgt = round(line_size * 0.8); k = tgt / float(lay.get_height())
+        if s.get('w') and s.get('h'):                                  # 尺寸由 zh_engine.icon_size 決定（跟著字級、照原卡比例），寫在 plan 裡
+            tw, th = int(s['w']), int(s['h'])
+        elif line_size and lay.get_height() < 0.75 * line_size:        # 舊 plan（沒有寫尺寸）：放大到字級 80%
+            th = round(line_size * 0.8); tw = max(1, int(round(lay.get_width() * th / float(lay.get_height()))))
+        else:
+            tw, th = lay.get_width(), lay.get_height()
+        if (tw, th) != (lay.get_width(), lay.get_height()):
             Gimp.context_push(); Gimp.context_set_interpolation(Gimp.InterpolationType.CUBIC)
-            lay.scale(max(1, int(round(lay.get_width() * k))), tgt, False)
+            lay.scale(tw, th, False)
             Gimp.context_pop()
         return lay
     f = Gimp.Font.get_by_name(s['font'])

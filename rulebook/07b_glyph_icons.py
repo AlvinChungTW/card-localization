@@ -91,7 +91,9 @@ for pi, pg in enumerate(doc):
                         rgba = cut(img, box)
                         if rgba is None: continue
                         fn = name + '.png'; imwrite(W('icons2', fn), rgba)
-                        icons[name] = dict(file=fn, w=int(rgba.shape[1]), h=int(rgba.shape[0])); made += 1
+                        icons[name] = dict(file=fn, w=int(rgba.shape[1]), h=int(rgba.shape[0]))
+                        ob = next(b for b in B[p] if b['id'] == owner)          # cap＝這段英文的大寫字高（字級 × 0.7，同樣乘 GLYPH_SCALE）→ 排字時依原書比例跟著字級放大
+                        icons[name]['cap'] = round(0.7 * ob['size'] * S * GLYPH_SCALE, 1); made += 1
 cfg = json.load(open(CFG_PATH, encoding='utf-8'))
 cfg['image_icons'] = icons; cfg['extra_clear'] = extra
 cfg['_glyph_clear'] = gl

@@ -158,7 +158,7 @@ def make_icon(gid, col, size):
     rgb = tuple(int(col[i:i + 2], 16) for i in (1, 3, 5))
     out = Image.new('RGBA', (w, h), rgb + (0,)); out.putalpha(a)
     fn = iid + '.png'; out.save(W('icons2', fn))
-    ICON[iid] = dict(file=fn, w=w, h=h); return iid
+    ICON[iid] = dict(file=fn, w=w, h=h, fixed=True); return iid             # 已依字級渲染（和中文字一樣高），引擎不再縮放
 COLMAP = COLOUR_TAGS                                                   # 譯文 [r][u][k] → [c=#…]（book.json 的 colour_tags）
 MARK_COL = MARKER_COLOUR                                               # 段首的條列符號、編號一律用這個顏色（None＝不改）
 def colourize(z):
@@ -548,7 +548,7 @@ def ink_span(it):
         if s_['type'] == 'text' and s_['text'].strip():
             bb = load_font(s_.get('weight', 'Regular'), s_['size']).getbbox(s_['text'], anchor='lm'); t_.append(bb[1]); b_.append(bb[3])
         elif s_['type'] == 'icon':
-            hh = ICON.get(s_.get('id'), {}).get('h', s_.get('h', 0)) or 0; t_.append(-hh / 2); b_.append(hh / 2)
+            hh = s_.get('h') or ICON.get(s_.get('id'), {}).get('h', 0); t_.append(-hh / 2); b_.append(hh / 2)
     return (min(t_), max(b_)) if t_ else (-0.47 * seg_size(it), 0.47 * seg_size(it))
 def fit_band(p, b, items, sz, eng, st, zh, icol):
     """色條上的一行字（章標題）：中文墨跡置中在色條上下緣之間，上下至少留 max(4px, 色條高 6%)，放不下就縮字。
@@ -709,7 +709,7 @@ def slot(p, g, blocks, xs=None):
 def seg_size(it):
     """一行的字級；只有圖示的行（換行後一行只剩圖示）用圖示高度（2026-12-24）"""
     t = [s_['size'] for s_ in it['segs'] if s_['type'] == 'text']
-    return max(t) if t else max([ICON.get(s_.get('id'), {}).get('h', 30) for s_ in it['segs']] or [30])
+    return max(t) if t else max([s_.get('h') or ICON.get(s_.get('id'), {}).get('h', 30) for s_ in it['segs']] or [30])
 def layout_group(p, g, blocks, k):
     """依序排：每段從上一段結束處＋原段距開始；回傳 (每段 items, 是否放得下)"""
     y = g[0]['bbox'][1]; res = []; bot = limits(p, g[-1], blocks); same = True

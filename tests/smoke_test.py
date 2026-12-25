@@ -306,6 +306,35 @@ def _():
     assert abs(v['med'] - 0.3) < 0.05, v
 
 
+@step('圖示跟著字級放大：照原卡比例、扁長圖示、標題框上限、icon_check 抓得到偏小（2026-12-25 加入）')
+def _():
+    from zh_engine import Engine, CJK_INK, ICON_MAX
+    ST = dict(rule=dict(weight='Regular', size=40, color='#111111'), label=dict(weight='Bold', size=40, color='#111111'), head=dict(weight='Bold', size=34, color='#111111'))
+    IC = {'a#0': dict(file='a.png', w=36, h=36, ih=30, cap=21), 'a#1': dict(file='b.png', w=37, h=26, ih=20, cap=22), 'a#2': dict(file='c.png', w=70, h=78, ih=76, cap=30),
+          'a#3': dict(file='d.png', w=36, h=36, ih=30), 'a#4': dict(file='e.png', w=40, h=20, fixed=True)}
+    e = Engine(styles=ST, icons=IC); g = CJK_INK * 40
+    assert abs(e.icon_size('a#0', 40)[2] - ICON_MAX * 40) < 0.1                      # 原卡 30／21＝1.43 倍 → 碰上限
+    assert abs(e.icon_size('a#1', 40)[2] - 20 / 22 * g) < 0.1                        # 原卡比字矮的扁圖示：保持比例
+    assert e.icon_size('a#2', 40) == (70, 78, 76) and e.icon_size('a#4', 40)[:2] == (40, 20)   # 大圖示不縮小、fixed 不動
+    assert abs(e.icon_size('a#3', 40)[2] - g) < 0.1 and e.icon_size('a#0', 40, max_h=34)[2] <= 34.01
+    its, _s = e.layout_block(['獲得+1{a#0}。|再獲得|{a#1}|與|{a#3}。'], 200, 260, 0, 400, 100, base_size=40, balance=False)
+    sg = [s for it in its for s in it['segs'] if s['type'] == 'icon']
+    assert len(sg) == 3 and all(s['w'] and s['h'] for s in sg) and all(e.width_of(it['segs']) <= 260 for it in its), its
+    P = {'a': dict(page=1, items=its)}; pj, ij = os.path.join(WD, 'ic_plan.json'), os.path.join(WD, 'ic_icons.json')
+    json.dump(P, open(pj, 'w', encoding='utf-8')); json.dump(IC, open(ij, 'w', encoding='utf-8'))
+    assert '有問題 0 個' in run(os.path.join(SCR, 'icon_check.py'), pj, ij)
+    from icon_check import check
+    sg[0].update(w=36, h=36, ink=30); del sg[1]['h']                                  # 模擬：沒放大、沒寫尺寸
+    fl = [r[3] for r in check(P, IC)[1]]
+    assert 'SMALL' in fl and 'NOSIZE' in fl, fl
+    sys.path.insert(0, TPL)
+    from gen_layout import cap_height
+    D = np.zeros((60, 300), bool)
+    for i in range(8): D[20:41, 10 + 18 * i:20 + 18 * i] = True                       # 8 個 21px 高的字母＋一個圖示
+    D[15:45, 160:190] = True
+    assert cap_height(D, np.ones_like(D), [[160, 15, 30, 30]], 0) == 21
+
+
 # ---------------------------------------------------------------- 規則書流程（有文字層的 PDF）
 @step('規則書流程 01～13＋03c（假 PDF：兩段英文＋一個標題＋一個保留原文的字）')
 def _():

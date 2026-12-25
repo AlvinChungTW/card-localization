@@ -119,7 +119,7 @@ description: 桌遊卡牌及規則書中文化（board-game card & rulebook Chin
 
 **規則書／說明書的「製作人員」（Credits）整段不翻譯**：職稱和人名都不翻、不去英文、不排字，整段保留原圖；翻譯對照表也不列這一段。
 
-**圖示保持原樣。** 圖示一律從「同一張卡、同一位置」的原圖剪，或從 PDF 內嵌的圖示字型渲染，不借用別處的圖示，也不用文字代替。卡名列、標題上的圖示照原圖大小和原間距放。
+**圖示保持原樣。** 圖示一律從「同一張卡、同一位置」的原圖剪，或從 PDF 內嵌的圖示字型渲染，不借用別處的圖示，也不用文字代替。**字放大時圖示照原卡的「圖示／文字」比例一起放大**（引擎自動處理；標題、色條上的不可超出框；不在文字旁的獨立圖示維持原尺寸），排完跑 `scripts/icon_check.py`。
 
 **一律可編輯、可退回。** 中文都是 GIMP 文字圖層（每頁群組「第N頁 中文」→ 每張卡子群組）；每個修改都在 undo group 裡；用 `context_push/pop` 保護使用者設定；顏色用 hex。
 
@@ -170,7 +170,7 @@ description: 桌遊卡牌及規則書中文化（board-game card & rulebook Chin
   - 找卡與轉正：`find_cards2.py`、`skew.py`、`interior_angle.py`（內部直線或文字行的殘差）、`measure.py`、`page_contact.py`、`gridview.py`
   - 去英文：`gen_mask.py`（zones：ink／grad／rect／white）、`strip_fill.py`（色條只補字母、保留亮光；`letter_centre` 單行文字定中心）、`boxfill.py`（低頻明暗＋同列紋路）、`patchfill.py`（低頻明暗＋隨機小塊紋理；窄標題列 `band_fill`）、`paper_lumfix.py`（紙面淡斑修正）、`shadow_fix.py`（下緣黑影）
   - 驗收：`removal_check.py`（範圍外改動、色條保真度、只清一半的字母、淡斑＋放大對照圖）、`ghost_scan.py`（字影掃描）
-  - 排字：`zh_engine.py`（排字引擎、字型尋找）、`zh_breaks.py`（自動斷詞點）、`readability.py`＋`run_contrast.py`（對比檢查）
+  - 排字：`zh_engine.py`（排字引擎、字型尋找）、`zh_breaks.py`（自動斷詞點）、`readability.py`＋`run_contrast.py`（對比檢查）、`icon_check.py`（圖示大小、撞行檢查）
   - 翻譯與用語：`translation_table.py`（翻譯對照表 .xlsx 匯出／讀回、卡片位置標籤）、`glossary.py`（特殊用語翻譯確認表：匯出、讀回、套用、待確認、一致性檢查）、`batch.py`（批次清單：判斷檔案屬於哪款桌遊、記錄進度與開工設定、歸檔 archive、結案 close／取消結案 reopen）
   - 輸出：`card_bounds.py`（量卡片本身的外框）、`pack_verify.py`（緊密排列驗證）、`merge_pdf.py`（合成 PDF）
   - 其他：`imgio.py`（中文路徑也能讀寫影像）

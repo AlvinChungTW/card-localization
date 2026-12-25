@@ -19,7 +19,9 @@ for p in [int(a) for a in sys.argv[1:]]:
             parts = []
             for s in it['segs']:
                 if s['type'] == 'icon':
-                    ic = Image.open(W('icons2', s['file'])); parts.append(('i', ic, ic.width + 2 * s.get('pad', 0), s))
+                    ic = Image.open(W('icons2', s['file']))
+                    if s.get('w') and s.get('h') and (s['w'], s['h']) != ic.size: ic = ic.convert('RGBA').resize((int(s['w']), int(s['h'])), Image.BICUBIC)   # 和 GIMP 端相同
+                    parts.append(('i', ic, ic.width + 2 * s.get('pad', 0), s))
                 else:
                     f = F(s['weight'], s['size']); parts.append(('t', f, f.getlength(s['text']), s))
             x = it['cx'] - sum(q[2] for q in parts) / 2
