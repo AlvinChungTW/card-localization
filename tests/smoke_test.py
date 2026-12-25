@@ -335,6 +335,29 @@ def _():
     assert cap_height(D, np.ones_like(D), [[160, 15, 30, 30]], 0) == 21
 
 
+
+@step('圖示剪下＋銳化：黑、彩色、深底淺色在 GIMP 線性混合後都和原色相同，比直接放大清楚（2026-12-25 加入）')
+def _():
+    sys.path.insert(0, TPL)
+    from gen_layout import cut_icon, icon_bg
+    import icon_sharpen as S
+    def blend(r, bg): a = r[:, :, 3:] / 255.; return S.unlin(a * S.lin(r[:, :, :3] / 255.) + (1 - a) * S.lin(np.array(bg) / 255.)) * 255
+    d = os.path.join(WD, 'ic_sharp'); os.makedirs(d, exist_ok=True)
+    for bg, col in (((222, 216, 222), (15, 15, 15)), ((222, 216, 222), (40, 205, 240)), ((222, 216, 222), (50, 40, 205)), ((30, 26, 28), (70, 160, 60)), ((30, 26, 28), (245, 245, 245)), ((150, 60, 40), (40, 205, 240))):
+        im = np.full((46, 46, 3), bg, np.uint8); cv2.circle(im, (23, 23), 14, col, -1, cv2.LINE_AA); cv2.circle(im, (23, 23), 5, bg, -1, cv2.LINE_AA)
+        im = cv2.GaussianBlur(im, (0, 0), 0.8); r = cut_icon(im, 8, 8, 30, 30); b = icon_bg(im, 8, 8, 30, 30)
+        o = blend(S.sharpen(r, 54, 54, b), bg); plain = cv2.resize(im[5:41, 5:41], (54, 54), interpolation=cv2.INTER_CUBIC).astype(float)
+        assert np.abs(o[27, 12] - col).max() <= 6 and np.abs(o[27, 27] - bg).max() <= 6 and np.abs(o[1, 1] - bg).max() <= 2, (bg, col, o[27, 12], o[27, 27])
+        g = lambda q: np.abs(np.diff(q.mean(axis=2), axis=1)).max()
+        assert g(o) > 1.1 * g(plain), (g(o), g(plain))
+    imwrite(os.path.join(d, 'x.png'), r)
+    seg = lambda i: dict(type='icon', id=i, file='x.png', w=54, h=54)
+    P = {'a': dict(page=1, items=[dict(cx=0, cy=0, segs=[seg('a'), seg('a'), seg('f')])])}
+    M = {'a': dict(bg=[150, 60, 40]), 'f': dict(fixed=True)}; assert S.run(P, d, M) == 1
+    s = P['a']['items'][0]['segs']; assert s[0]['file'] == s[1]['file'] == 'sized/x_54x54.png' and s[2]['file'] == 'x.png'
+    assert cv2.imdecode(np.fromfile(os.path.join(d, s[0]['file']), np.uint8), -1).shape == (54, 54, 4) and S.run(P, d, M) == 0      # 重跑不會重複處理
+
+
 # ---------------------------------------------------------------- 規則書流程（有文字層的 PDF）
 @step('規則書流程 01～13＋03c（假 PDF：兩段英文＋一個標題＋一個保留原文的字）')
 def _():

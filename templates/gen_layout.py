@@ -36,14 +36,28 @@ def imwrite(p, im):
     cv2.imencode(os.path.splitext(p)[1], im)[1].tofile(p)
 
 
+def icon_bg(C, bx, by, bw, bh):
+    """圖示周圍的底色（BGR）：剪下範圍最外一圈的中位數"""
+    Cf = C[by - PAD:by + bh + PAD, bx - PAD:bx + bw + PAD].astype(np.float32)
+    return np.median(np.concatenate([Cf[0], Cf[-1], Cf[:, 0], Cf[:, -1]]), axis=0)
+
+
 def cut_icon(C, bx, by, bw, bh):
     """透明背景圖示：依和背景的亮度差算 alpha、反算顏色；只保留圖示本體（alpha > 0.5 的連通塊外擴 2px），
-    否則周圍紙紋會以 15～30% 的半透明留在圖層上，成品看得到淡灰線。"""
+    否則周圍紙紋會以 15～30% 的半透明留在圖層上，成品看得到淡灰線。
+    淺底深色、深底淺色、彩色圖示都可以（2026-12-25）：alpha 至少要大到「反算的顏色不超出 0～255」，彩色才不會走色；
+    被外框圍住、和底色明顯不同的淺色塊也保留（和底色相同的空心部分維持透明）。"""
     Cf = C[by - PAD:by + bh + PAD, bx - PAD:bx + bw + PAD].astype(np.float32)
-    border = np.concatenate([Cf[0], Cf[-1], Cf[:, 0], Cf[:, -1]]); bgc = np.median(border, axis=0)
-    Lm = Cf.mean(axis=2)
-    al = np.clip((bgc.mean() - Lm) / max(bgc.mean() - np.percentile(Lm, 2), 1), 0, 1)
-    body = cv2.dilate((al > 0.5).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    bgc = icon_bg(C, bx, by, bw, bh); Lm = Cf.mean(axis=2); bg = bgc.mean(); lo, hi = np.percentile(Lm, 2), np.percentile(Lm, 98)
+    al = np.clip((bg - Lm) / max(bg - lo, 1) if bg - lo >= hi - bg else (Lm - bg) / max(hi - bg, 1), 0, 1)
+    need = np.where(Cf < bgc, (bgc - Cf) / np.maximum(bgc, 1), (Cf - bgc) / np.maximum(255 - bgc, 1)).max(axis=2)
+    al = np.clip(np.maximum(al, need), 0, 1)
+    core = (al > 0.5).astype(np.uint8)
+    n, lab = cv2.connectedComponents(1 - core, connectivity=4)
+    edge = set(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]).tolist())
+    for i in range(1, n):
+        if i not in edge and np.abs(np.median(Cf[lab == i], axis=0) - bgc).max() > 25: core[lab == i] = 1
+    body = cv2.dilate(core, np.ones((5, 5), np.uint8)) > 0
     al = np.where(body, al, 0)
     col = np.where(al[..., None] > 0.02, (Cf - (1 - al[..., None]) * bgc) / np.maximum(al[..., None], 0.02), 0)
     return np.dstack([np.clip(col, 0, 255), al * 255]).round().astype(np.uint8)
@@ -120,7 +134,7 @@ def main(wd):
         for ii, (bx, by, bw, bh) in enumerate(icons):
             iid = f'{k}#{ii}'; fn = iid.replace('#', '_') + '.png'
             imwrite(os.path.join(wd, 'zh', 'icons', fn), cut_icon(C, bx, by, bw, bh))
-            meta[iid] = dict(file=fn, w=int(bw + 2 * PAD), h=int(bh + 2 * PAD), ih=int(bh))
+            meta[iid] = dict(file=fn, w=int(bw + 2 * PAD), h=int(bh + 2 * PAD), ih=int(bh), bg=[int(v) for v in icon_bg(C, bx, by, bw, bh)])
             cap = cap_height(D, INK, icons, ii)
             if cap: meta[iid]['cap'] = cap                                 # 原卡文字高：排字時依「圖示／文字」比例放大
             t = np.full((80, 100, 3), 255, np.uint8)

@@ -16,6 +16,7 @@ rotated=True 的倒轉半邊在轉正座標排好，GIMP 端會轉 180 度（仍
   規則字下限 26px；斜體台詞比規則字小 2px，用斜體區分、不用淡色。
 - 卡牌種類標籤、內文小標題 [h] 一律 34px 粗體。
 - 圖示跟著字級、照原卡「圖示／文字」比例放大（zh_engine.icon_size，讀 icons.json 的 ih、cap）；排完跑 scripts/icon_check.py。
+- 圖示放大後自動銳化、校正不透明度（icon_sharpen.run），輸出的 plan 已指向 zh/icons/sized/；render_plan 的 icon_dir 仍給 zh/icons。
 - 排完跑對比檢查（contrast_pass）：規則字 ≥7:1、斜體 ≥6:1，達不到就照原色方向停在純黑／純白，不翻色。
 """
 import sys, os, json
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts'))      # SKILL 的 scripts/（範本複製出去後，改成 SKILL 的實際路徑）
 from zh_engine import Engine, load_font
 from readability import contrast_pass
+import icon_sharpen
 
 WD = sys.argv[1]; ONLY = set(sys.argv[2:])
 BASE_PATTERN = 'pages_rm/page_{p}.png'          # 去英文（含去黑影）後的頁面
@@ -187,6 +189,8 @@ def bg_lookup(key, pc, it, x0, y0, x1, y1):
 
 
 rep = contrast_pass(plan, bg_lookup, font_fn, icon_w, allow_flip=False)
+n_ic = icon_sharpen.run(plan, os.path.join(WD, 'zh', 'icons'), ICON)   # 圖示放大後銳化、校正不透明度 → zh/icons/sized/，plan 改指向它
+if n_ic: print('圖示銳化', n_ic, '個')
 out = os.path.join(WD, 'zh', 'plan_v1.json')
 if ONLY and os.path.exists(out):
     old = json.load(open(out, encoding='utf-8')); old.update(plan); plan = old
