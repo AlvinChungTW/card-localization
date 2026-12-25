@@ -9,6 +9,7 @@
            （PNG 是 <前綴>_p1.png、_p2.png …；layout.json 是 pack_cards 寫出的 pack.json）
     --continuous   不同檔案接著排（預設）      --newpage   每個檔案從新的一頁開始
     --rotate auto  橫放每頁放得比較多就橫放（預設） --rotate no  一律直放
+    --mixed        直式卡和橫式卡尺寸相同時排在一起：橫式卡順時針轉 90 度變直式（沒加就分成兩份 PDF）
     --margin-mm 5  印表機邊界    --quality 92  JPEG 品質
     --dpi 300      頁面 PNG 沒記 dpi 時用的值（有記的照 PNG 本身）
   - 依卡片尺寸自動分組：大小卡（尺寸差超過 3%）各自輸出一份 PDF，
@@ -77,6 +78,9 @@ def cmd_cards(a):
         assert len(fs) == L['pages'], (prefix, len(fs), L['pages'])
         pages = [np.asarray(Image.open(f).convert('RGB')) for f in fs]
         files.append(dict(name=os.path.basename(prefix), L=L, pages=pages, dpi=png_dpi(fs[0], a.dpi)))
+        cw, ch = L['cell']; f = files[-1]
+        f['turn'] = a.mixed and cw > ch                  # 橫式卡轉成直式
+        f['cell'] = (ch, cw) if f['turn'] else (cw, ch)
     PH, PW = files[0]['pages'][0].shape[:2]
     dpi = files[0]['dpi']
     for f in files:
@@ -87,7 +91,7 @@ def cmd_cards(a):
     # 依卡片尺寸分組（差 3% 以內同一組）
     groups = []
     for f in files:
-        cw, ch = f['L']['cell']
+        cw, ch = f['cell']
         for g in groups:
             gw, gh = g['ref']
             if abs(cw - gw) <= 0.03 * gw and abs(ch - gh) <= 0.03 * gh:
@@ -96,8 +100,8 @@ def cmd_cards(a):
             groups.append(dict(ref=(cw, ch), files=[f]))
 
     for gi, g in enumerate(groups):
-        CW = min(f['L']['cell'][0] for f in g['files'])
-        CH = min(f['L']['cell'][1] for f in g['files'])
+        CW = min(f['cell'][0] for f in g['files'])
+        CH = min(f['cell'][1] for f in g['files'])
         mm = f'{CW/dpi*25.4:.0f}x{CH/dpi*25.4:.0f}mm'
         out = os.path.join(a.out_dir, a.stem + ('' if len(groups) == 1 else '_' + mm) + '.pdf')
         # 直放、橫放各能放幾張
@@ -116,12 +120,14 @@ def cmd_cards(a):
         streams = []
         for f in g['files']:
             cw, ch = f['L']['cell']; cards = []
+            w0, h0 = (CH, CW) if f['turn'] else (CW, CH)   # 在來源頁上要切的寬高
             for c in f['L']['cards']:
                 pg = f['pages'][c['dst_page'] - 1]
-                x, y = c['tx'] + (cw - CW) // 2, c['ty'] + (ch - CH) // 2
-                cards.append((f['name'], c['key'], pg[y:y + CH, x:x + CW].copy()))
-            if cw != CW or ch != CH:
-                print(f'  {f["name"]}：格子 {cw}×{ch} → 置中裁成 {CW}×{CH}')
+                x, y = c['tx'] + (cw - w0) // 2, c['ty'] + (ch - h0) // 2
+                im = pg[y:y + h0, x:x + w0]
+                cards.append((f['name'], c['key'], (np.rot90(im, k=-1) if f['turn'] else im).copy()))
+            if cw != w0 or ch != h0 or f['turn']:
+                print(f'  {f["name"]}：格子 {cw}×{ch} → 置中裁成 {w0}×{h0}' + ('，轉 90 度成直式' if f['turn'] else ''))
             streams.append(cards)
         if a.continuous:
             streams = [[c for s in streams for c in s]]
@@ -183,6 +189,7 @@ if __name__ == '__main__':
     c.add_argument('--continuous', dest='continuous', action='store_true')
     c.set_defaults(continuous=True)
     c.add_argument('--rotate', choices=['auto', 'no'], default='auto')
+    c.add_argument('--mixed', action='store_true', help='同尺寸的直式卡、橫式卡排在一起（橫式卡轉 90 度）')
     c.add_argument('--margin-mm', type=float, default=5.0)
     c.add_argument('--quality', type=int, default=92)
     c.add_argument('--dpi', type=float, default=None, help='頁面 PNG 沒有 dpi 資訊時用這個值（例 300）')

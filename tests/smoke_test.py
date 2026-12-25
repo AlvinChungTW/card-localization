@@ -154,6 +154,14 @@ def _():
     out = run(os.path.join(SCR, 'merge_pdf.py'), 'cards', d, '測試_卡牌',
               os.path.join(d, '測試_中文_v1_緊密排列') + '|' + os.path.join(d, '測試_中文_v1_緊密排列_layout.json'))
     assert any(f.endswith('.pdf') for f in os.listdir(d)), out
+    land = os.path.join(d, '橫式_中文_v1_緊密排列'); q = np.full((3508, 2480, 3), 255, np.uint8); q[100:770, 100:1150] = (90, 160, 40); q[100:130, 100:1150] = 0   # 橫式卡，上緣黑邊
+    Image.fromarray(q).save(land + '_p1.png', dpi=(300, 300))
+    json.dump(dict(cell=[1050, 670], cols=2, rows=4, per_page=8, pages=1, origin=[100, 100], margin_px=59, cards=[dict(key='L', src_page=1, sx=0, sy=0, dst_page=1, tx=100, ty=100)]), open(land + '_layout.json', 'w'))
+    kp = os.path.join(d, 'kp'); os.makedirs(kp)
+    out = run(os.path.join(SCR, 'merge_pdf.py'), 'cards', d, '混排', '--mixed', '--rotate', 'no', '--keep-png', kp, os.path.join(d, '測試_中文_v1_緊密排列') + '|' + os.path.join(d, '測試_中文_v1_緊密排列_layout.json'), land + '|' + land + '_layout.json')
+    assert '3 張卡，1 頁；逐張比對不同：0' in out and '組 2' not in out, out
+    m = np.asarray(Image.open(os.path.join(kp, '混排_p1.png')).convert('RGB')); x0, y0 = (2480 - 3 * 670) // 2 + 2 * 670, (3508 - 3 * 1050) // 2
+    assert (m[y0 + 500, x0 + 655] == 0).all() and tuple(m[y0 + 500, x0 + 100]) == (90, 160, 40)          # 順時針轉：原上緣朝右
 
 
 # ---------------------------------------------------------------- 色條去英文、驗收檢查（2026-12-16 加入）
