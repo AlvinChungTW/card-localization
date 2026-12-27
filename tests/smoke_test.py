@@ -300,6 +300,18 @@ def _():
     assert not ((np.abs(out2.astype(int) - img).max(2) > 0) & ~F).any() and out2[F].max() < 160
 
 
+@step('harmonic_fill：漸層底調和內插（範圍外 0 改動、還原漸層、不滲入圖示顏色）（2026-12-27 加入）')
+def _():
+    from harmonic_fill import hfill
+    yy, xx = np.mgrid[0:160, 0:400].astype(np.float32); base = np.stack([200 - yy * 0.3, 120 + xx * 0.1, 60 + yy * 0.2], 2)
+    ref = np.clip(base + np.random.default_rng(2).normal(0, 2, base.shape), 0, 255).astype(np.uint8); img = ref.copy()
+    F = np.zeros((160, 400), bool); F[50:100, 60:340] = True; img[F] = 250
+    ex = np.zeros_like(F); ex[60:90, 340:370] = True; img[ex] = (0, 220, 255)            # 緊貼文字的圖示
+    out = hfill(img, F, ex, (0, 0, 400, 160))
+    assert not ((np.abs(out.astype(int) - img).max(2) > 0) & ~F).any(), '範圍外有改動'
+    assert np.abs(out[F].astype(float) - base[F]).mean() < 5, np.abs(out[F].astype(float) - base[F]).mean()
+
+
 @step('interior_angle.py text：用文字行量殘差角度（2026-12-23 加入）')
 def _():
     pg = np.full((1600, 1400, 3), 255, np.uint8); card = np.full((1000, 760, 3), (60, 40, 30), np.uint8)
