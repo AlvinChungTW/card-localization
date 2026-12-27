@@ -186,6 +186,12 @@ def _make_seg(im, parent, s, icon_dir, line_size=None):
     tl.set_color(Gegl.Color.new(s['color'])); tl.set_antialias(True)
     if s.get('italic'):                                                  # 中文沒有斜體字型：Pango <i> 合成，仍可編輯
         tl.set_markup('<i>' + GLib.markup_escape_text(s['text'], -1) + '</i>')
+    o = s.get('outline')                                                 # 描邊（燙金字、白字黑邊）：{width, color}，GIMP 3.2 文字圖層內建，仍可編輯
+    if o:
+        tl.set_outline(Gimp.TextOutline.STROKE_FILL)
+        tl.set_outline_color(Gegl.Color.new(o['color'])); tl.set_outline_width(float(o['width']), Gimp.Unit.pixel())
+        tl.set_outline_antialias(True); tl.set_outline_join_style(Gimp.JoinStyle.ROUND)
+        tl.set_outline_direction(getattr(Gimp.TextOutlineDirection, o.get('direction', 'OUTER')))
     tl.set_name(s['text'])
     return tl
 

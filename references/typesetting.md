@@ -125,6 +125,7 @@ GIMP 會在重複的圖層名後加「 #1」「 #2」：用名稱找圖層時用
 ## 引擎與 GIMP 端的選項
 - `layout_block(..., balance=True|False)`：預設 True 是平衡換行，讓每行長度平均，適合置中的卡牌文字。靠左的書本內文用 False 一般換行（每行排滿）；末行只剩不到約 2.6 個字時，寬度逐步縮小找不會留孤字的寬度。
 - plan 的段落（seg）加 `overlay: true` 時，`render_plan` 把它置中疊在前一段上，不往右推進、不計入行寬（句中膠囊、徽章上的可編輯文字）。
+- plan 的段落（seg）加 `outline: {width, color, direction}` 時，用 GIMP 3.2 文字圖層內建的描邊（金字黑邊、白字黑邊），仍可編輯；`direction` 預設 `OUTER`。粗細先試 1 張：約 100px 的標題字用 5px 剛好，9px 太重。
 - plan 的 item 加 `x0`（左緣座標）時，`render_plan` 以左緣定位，不用 `cx` 置中。靠左的行一律加：GIMP 和 PIL 量英文字寬有差異，用中心定位時左緣會偏 10px 以上（英文長行最明顯）。
 - 書本內文（規則書）的放大、串接、可用寬度、懸掛縮排等做法，見 `rulebook.md`「排版」。
 

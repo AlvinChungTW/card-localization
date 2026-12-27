@@ -37,9 +37,12 @@ def _lowfreq(sub, ok, sig=(10, 20, 40), min_den=0.05):
 def _clean_spots(bad, P, extra=None):
     """整塊 P×P 都沒有 bad 的左上角座標"""
     ii = cv2.integral(bad.astype(np.uint8)); h, w = bad.shape
-    pts = [(yy, xx) for yy in range(0, h - P, 3) for xx in range(0, w - P, 3)
-           if ii[yy + P, xx + P] - ii[yy, xx + P] - ii[yy + P, xx] + ii[yy, xx] == 0 and (extra is None or extra(yy, xx))]
-    return np.array(pts, int).reshape(-1, 2)
+    if h <= P or w <= P: return np.zeros((0, 2), int)
+    Y, X = np.arange(0, h - P, 3), np.arange(0, w - P, 3)       # 向量運算：整頁大小的區域也只要幾十毫秒
+    s = ii[np.ix_(Y + P, X + P)] - ii[np.ix_(Y, X + P)] - ii[np.ix_(Y + P, X)] + ii[np.ix_(Y, X)]
+    a, b = np.nonzero(s == 0); pts = np.stack([Y[a], X[b]], 1)
+    if extra is not None: pts = np.array([q for q in pts if extra(q[0], q[1])], int)
+    return pts.reshape(-1, 2)
 
 
 def _tile(shape, F, R, clean, P, step, rng, near_rows=None):
